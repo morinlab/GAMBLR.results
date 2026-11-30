@@ -63,18 +63,27 @@ A data frame with metadata for each biopsy in GAMBL
 \item{data_path}{Symbolic link to the fastq file (not usually relevant for GAMBLR)}
 \item{fastq_link_name}{Standardized naming for symbolic link for FASTQ file, if used (not usually relevant for GAMBLR)}
 \item{unix_group}{Whether a source is external and restricted by data access agreements (icgc_dart) or internal (gambl)}
-\item{COO_consensus}{TODO}
-\item{DHITsig_consensus}{TODO}
-\item{COO_PRPS_class}{TODO}
-\item{DHITsig_PRPS_class}{TODO}
-\item{DLBCL90_dlbcl_call}{TODO}
-\item{DLBCL90_dhitsig_call}{TODO}
 \item{res_id}{duplicate of sample_id for local samples and NA otherwise}
+\item{COO_consensus}{COO status for each tumour based on first NanoString then gneSeq_COO_corrected then published cohort metadata as available. Values: "GCB", "ABC", "UNCLASS"}
+\item{DHITsig_consensus}{DHITsig status for each tumour based on first NanoString then gneSeq_DZsig as available. Values: "DHITsigNeg", "DHITsigPos", "DHITsig-IND"}
+\item{DZsig_consensus}{DZsig status for each tumour based on first NanoString then gneSeq_DZsig as available. Identical to DHITsig_consensus except using current "DZ" terminology. Values: "DZsigNeg", "DZsigPos", "DZsig-IND"}
+\item{consensus_coo_dhitsig}{Consensus refined COO classification combining COO and DHITsig status. Values: "DHITsig", "GCB", "ABC", "UNCLASS"}
+\item{consensus_coo_dzsig}{Consensus refined COO classification combining COO and DZsig status. Identical to consensus_coo_dhitsig except using current "DZ" terminology. Values: "DZ", "GCB", "ABC", "UNCLASS"}
 \item{DLBCL90_code_set}{Code set used for DLBCL90 call. One of DLBCL90 DLBCL90v2 DLBCL90v3}
-\item{DLBCL90_dlbcl_score}{TODO}
-\item{DLBCL90_pmbl_score}{TODO}
-\item{DLBCL90_pmbl_call}{TODO}
-\item{DLBCL90_dhitsig_score}{TODO}
+\item{DLBCL90_dlbcl_call}{NanoString DLBCL90 call for the DLBCL subtype}
+\item{DLBCL90_dlbcl_score}{NanoString DLBCL90 score for the DLBCL subtype}
+\item{DLBCL90_dhitsig_call}{NanoString DLBCL90 call for the DHITsig subtype}
+\item{DLBCL90_dhitsig_score}{NanoString DLBCL90 score for the DHITsig subtype}
+\item{DLBCL90_pmbl_call}{NanoString DLBCL90 call for the PMBL subtype}
+\item{DLBCL90_pmbl_score}{NanoString DLBCL90 score for the PMBL subtype}
+\item{gneSeq_LPS_COO}{Raw LPS scores output by gneSeqCOO. }
+\item{gneSeq_COO}{COO classifications based on raw gneSeqCOO LPS values. Values: "GCB", "ABC", "UNCLASS"}
+\item{gneSeq_LPS_COO_corrected}{Raw LPS scores output by gneSeqCOO after score correction. }
+\item{gneSeq_COO_corrected}{COO classifications based on score corrected gneSeqCOO LPS values. Values: "GCB", "ABC", "UNCLASS"}
+\item{gneSeq_LPS_DZsig}{DZsig scores output by gneSeqDZsig. }
+\item{gneSeq_DZsig}{DZsig classifications based on gneSeqDZsig LPS values. Values: "DZsigNEG", "DZsigPOS", "DZsig-IND"}
+\item{gneSeq_refined_COO}{Refined COO classification from gneSeq combining COO and DZsig status. Values: "DZsigPOS", "GCB", "ABC", "UNCLASS"}
+\item{gneSeq_refined_COO_corrected}{Refined COO classification from gneSeq combining COO and DZsig status. Values: "DZsigPOS", "GCB", "ABC", "UNCLASS"}
 \item{myc_ba}{Result from breakapart FISH for MYC locus}
 \item{myc_cn}{Result from copy number FISH for MYC locus}
 \item{bcl2_ba}{Result from breakapart FISH for BCL2 locus}
@@ -112,7 +121,6 @@ A data frame with metadata for each biopsy in GAMBL
 \item{consensus_pathology}{TODO}
 \item{lymphgen}{TODO}
 \item{Tumor_Sample_Barcode}{Duplicate of sample_id for simplifying joins to MAF data frames}
-\item{consensus_coo_dhitsig}{TODO}
 \item{pathology_rank}{Numeric rank for consistent ordering of samples by pathology}
 \item{lymphgen_rank}{Numeric rank for consistent ordering of samples by LymphGen}
 \item{hiv_status}{TODO}
