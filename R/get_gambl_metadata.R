@@ -526,7 +526,7 @@ og_get_gambl_metadata = function(seq_type_filter = "genome",
         "UNSPECIFIED"
       ) ~ NA,
       COO_consensus == "ABC" ~ COO_consensus,
-      DHITsig_consensus == "DHITsigPos" ~ "DHITsig",
+      DHITsig_consensus == "DHITsigPOS" ~ "DHITsig",
       COO_consensus == "Unclassified" ~ "UNCLASS",
       !is.na(COO_consensus) ~ COO_consensus
       )) %>%
