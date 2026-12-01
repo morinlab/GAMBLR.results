@@ -42,11 +42,11 @@
 #'   \item{fastq_link_name}{Standardized naming for symbolic link for FASTQ file, if used (not usually relevant for GAMBLR)}
 #'   \item{unix_group}{Whether a source is external and restricted by data access agreements (icgc_dart) or internal (gambl)}
 #'   \item{res_id}{duplicate of sample_id for local samples and NA otherwise}
-#'   \item{COO_consensus}{COO status for each tumour based on first NanoString then gneSeq_COO_corrected then published cohort metadata as available. Values: "GCB", "ABC", "UNCLASS"}
-#'   \item{DHITsig_consensus}{DHITsig status for each tumour based on first NanoString then gneSeq_DZsig as available. Values: "DHITsigNeg", "DHITsigPos", "DHITsig-IND"}
-#'   \item{DZsig_consensus}{DZsig status for each tumour based on first NanoString then gneSeq_DZsig as available. Identical to DHITsig_consensus except using current "DZ" terminology. Values: "DZsigNeg", "DZsigPos", "DZsig-IND"}
-#'   \item{consensus_coo_dhitsig}{Consensus refined COO classification combining COO and DHITsig status. Values: "DHITsig", "GCB", "ABC", "UNCLASS"}
-#'   \item{consensus_coo_dzsig}{Consensus refined COO classification combining COO and DZsig status. Identical to consensus_coo_dhitsig except using current "DZ" terminology. Values: "DZ", "GCB", "ABC", "UNCLASS"}
+#'   \item{COO_consensus}{COO status for each tumour based on first NanoString then gneSeq_COO_corrected then published cohort metadata as available. Factor levels: "GCB", "ABC", "UNCLASS"}
+#'   \item{DHITsig_consensus}{DHITsig status for each tumour based on first NanoString then gneSeq_DZsig as available. Factor levels: "DHITsigPOS", "DHITsig-IND", "DHITsigNEG"}
+#'   \item{DZsig_consensus}{DZsig status for each tumour based on first NanoString then gneSeq_DZsig as available. Identical to DHITsig_consensus except using current "DZ" terminology. Factor levels: "DZsigPOS", "DZsig-IND", "DZsigNEG"}
+#'   \item{consensus_coo_dhitsig}{Consensus refined COO classification combining COO and DHITsig status. Factor levels: "DHITsig", "GCB", "ABC", "UNCLASS"}
+#'   \item{consensus_coo_dzsig}{Consensus refined COO classification combining COO and DZsig status. Identical to consensus_coo_dhitsig except using current "DZ" terminology. Factor levels: "DZ", "GCB", "ABC", "UNCLASS"}
 #'   \item{DLBCL90_code_set}{Code set used for DLBCL90 call. One of DLBCL90 DLBCL90v2 DLBCL90v3}
 #'   \item{DLBCL90_dlbcl_call}{NanoString DLBCL90 call for the DLBCL subtype}
 #'   \item{DLBCL90_dlbcl_score}{NanoString DLBCL90 score for the DLBCL subtype}
@@ -501,8 +501,8 @@ og_get_gambl_metadata = function(seq_type_filter = "genome",
       DHITsig_consensus == "DHITsigPos" ~ "DHITsigPOS", 
       TRUE ~ DHITsig_consensus
     )) %>% 
-    dplyr::mutate(DHITsig_consensus = factor(DHITsig_consensus, levels = c("DHITsigNEG", "DHITsig-IND", "DHITsigPOS"))) %>%
-    dplyr::mutate(DZsig_consensus = factor(str_replace(DHITsig_consensus, "DHITsig", "DZsig"), levels = c("DZsigNEG", "DZsig-IND", "DZsigPOS")))
+    dplyr::mutate(DHITsig_consensus = factor(DHITsig_consensus, levels = c("DHITsigPOS", "DHITsig-IND", "DHITsigNEG"))) %>%
+    dplyr::mutate(DZsig_consensus = factor(str_replace(DHITsig_consensus, "DHITsig", "DZsig"), levels = c("DZsigPOS", "DZsig-IND", "DZsigNEG")))
   
   # Tidy refined COO consensus_coo_dhitsig column and create consensus_coo_dzsig column
   all_meta <- all_meta %>%
