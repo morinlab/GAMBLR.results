@@ -224,7 +224,9 @@ get_ssm_by_regions = function(regions_list,
 
     # Parse "chr:start-end" -> chrom/start/end once; reused below both for the
     # -R regions file and (if streamlined) for the region-label join.
-    regions_split = strsplit(regions, ":")
+    # Drop thousands separators ("chr18:60,796,500-60,988,073"), as
+    # get_ssm_by_region() does; region labels keep the caller's spelling
+    regions_split = strsplit(gsub(",", "", regions), ":")
     pos_split = strsplit(vapply(regions_split, `[`, character(1), 2), "-")
     regions_parsed = data.frame(
       chrom = vapply(regions_split, `[`, character(1), 1),
@@ -232,6 +234,11 @@ get_ssm_by_regions = function(regions_list,
       end   = as.numeric(vapply(pos_split, `[`, character(1), 2)),
       stringsAsFactors = FALSE
     )
+    # grch37 flatfiles name chromosomes without "chr": strip it, as
+    # get_ssm_by_region() does, or tabix silently matches zero rows
+    if(projection == "grch37"){
+      regions_parsed$chrom = gsub("chr", "", regions_parsed$chrom)
+    }
 
     # tabix -R expects a TAB-delimited CHROM/POS/POS_TO file (1-based,
     # inclusive) for non-.bed files -- NOT "chr:start-end" per line (confirmed
