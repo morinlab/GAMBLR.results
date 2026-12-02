@@ -36,7 +36,7 @@ test_that("get_coding_ssm hg38 projection has chr-prefixed chromosomes", {
 
 test_that("get_coding_ssm works for capture samples", {
   local_gambl_test()
-  meta <- pinned_meta("capture")
+  meta <- pinned_meta("capture", collapse_redundancy = FALSE)
   maf <- suppressMessages(get_coding_ssm(these_samples_metadata = meta,
                                          this_seq_type = "capture"))
   expect_s3_class(maf, "maf_data")
@@ -79,9 +79,9 @@ test_that("get_ssm_by_samples respects these_genes", {
 
 test_that("get_ssm_by_samples ignores mrna rows in mixed metadata", {
   local_gambl_test()
-  all_meta <- pinned_meta()
+  all_meta <- pinned_meta(collapse_redundancy = FALSE)
   skip_if_not("mrna" %in% all_meta$seq_type, "no pinned mrna samples")
-  dna_meta <- pinned_meta(c("genome", "capture"))
+  dna_meta <- pinned_meta(c("genome", "capture"), collapse_redundancy = FALSE)
 
   mixed <- suppressMessages(get_ssm_by_samples(these_samples_metadata = all_meta))
   dna_only <- suppressMessages(get_ssm_by_samples(these_samples_metadata = dna_meta))

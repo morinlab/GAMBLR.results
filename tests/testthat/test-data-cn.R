@@ -37,7 +37,7 @@ test_that("get_cn_segments hg38 projection has chr-prefixed chromosomes", {
 
 test_that("get_cn_segments labels seq_type when genomes and captures are mixed", {
   local_gambl_test()
-  meta <- pinned_meta(c("genome", "capture"))
+  meta <- pinned_meta(c("genome", "capture"), collapse_redundancy = FALSE)
   skip_if(length(unique(meta$seq_type)) < 2, "pinned samples need both genome and capture")
   seg <- suppressMessages(get_cn_segments(these_samples_metadata = meta))
   expect_true("seg_seq_type" %in% names(seg))

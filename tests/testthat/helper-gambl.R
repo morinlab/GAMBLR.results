@@ -54,18 +54,24 @@ pinned_samples <- function() {
 
 .gambl_test_cache <- new.env(parent = emptyenv())
 
-# Full metadata, read once per test run
-all_gambl_metadata <- function() {
-  if (is.null(.gambl_test_cache$metadata)) {
-    .gambl_test_cache$metadata <- suppressMessages(GAMBLR.results::get_gambl_metadata())
+# Full metadata, read once per test run for each collapse_redundancy setting.
+# With the default (TRUE), get_gambl_metadata() keeps one DNA row per biopsy,
+# so for pinned biopsies with both genome and capture only the genome is
+# returned. Tests that need both use collapse_redundancy = FALSE (its warning
+# is checked in test-data-metadata.R and silenced here).
+all_gambl_metadata <- function(collapse_redundancy = TRUE) {
+  key <- paste0("metadata_collapse_", collapse_redundancy)
+  if (is.null(.gambl_test_cache[[key]])) {
+    .gambl_test_cache[[key]] <- suppressWarnings(suppressMessages(
+      GAMBLR.results::get_gambl_metadata(collapse_redundancy = collapse_redundancy)))
   }
-  .gambl_test_cache$metadata
+  .gambl_test_cache[[key]]
 }
 
-# Metadata for the pinned samples, optionally for one seq_type. Skips the
-# test if no pinned sample has that seq_type.
-pinned_meta <- function(seq_type = NULL) {
-  meta <- dplyr::filter(all_gambl_metadata(), sample_id %in% pinned_samples())
+# Metadata for the pinned samples, optionally for some seq_types. Skips the
+# test if no pinned sample has them.
+pinned_meta <- function(seq_type = NULL, collapse_redundancy = TRUE) {
+  meta <- dplyr::filter(all_gambl_metadata(collapse_redundancy), sample_id %in% pinned_samples())
   if (!is.null(seq_type)) {
     meta <- meta[meta$seq_type %in% seq_type, ]
     testthat::skip_if(nrow(meta) == 0,

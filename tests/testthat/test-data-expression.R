@@ -34,7 +34,7 @@ test_that("get_gene_expression long format has one row per sample and gene", {
 test_that("get_gene_expression with DNA-only metadata finds RNA-seq from the same biopsies", {
   local_gambl_test()
   # No mrna rows, so the function matches on biopsy_id and patient_id instead
-  dna_meta <- pinned_meta(c("genome", "capture"))
+  dna_meta <- pinned_meta(c("genome", "capture"), collapse_redundancy = FALSE)
   expr <- suppressMessages(get_gene_expression(these_samples_metadata = dna_meta,
                                                hugo_symbols = test_genes))
 
