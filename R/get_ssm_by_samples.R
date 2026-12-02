@@ -22,6 +22,8 @@
 #' for "clustered" -- "sage" only has individual per-sample files (see
 #' [GAMBLR.results::get_ssm_by_sample]), so `subset_from_merge` must be left
 #' FALSE (the default) when using it.
+#' @param these_genes Optional vector of gene symbols. If provided, only
+#' variants whose Hugo_Symbol is in it are returned.
 #' @param augmented default: TRUE. Set to FALSE if you instead want
 #' the original MAF from each sample for multi-sample patients instead.
 #' @param projection Obtain variants projected to this reference
@@ -337,6 +339,11 @@ get_ssm_by_samples = function(these_samples_metadata,
     # if/else if chain without assigning maf_df_merge at all, only failing
     # later at return() with a confusing "object not found" error.
     stop(glue::glue("flavour must be one of \"clustered\", \"sage\", or \"legacy\"; got \"{flavour}\"."))
+  }
+
+  if(!missing(these_genes)){
+    maf_df_merge = maf_df_merge %>%
+      dplyr::filter(Hugo_Symbol %in% these_genes)
   }
 
   # Apply curated blacklist if requested (default)

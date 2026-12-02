@@ -39,6 +39,9 @@ for "clustered" -- "sage" only has individual per-sample files (see
 \link{get_ssm_by_sample}), so \code{subset_from_merge} must be left
 FALSE (the default) when using it.}
 
+\item{these_genes}{Optional vector of gene symbols. If provided, only
+variants whose Hugo_Symbol is in it are returned.}
+
 \item{min_read_support}{Only returns variants with at least this
 many reads in t_alt_count (for cleaning up augmented MAFs).}
 
