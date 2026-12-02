@@ -232,6 +232,11 @@ get_ssm_by_regions = function(regions_list,
       end   = as.numeric(vapply(pos_split, `[`, character(1), 2)),
       stringsAsFactors = FALSE
     )
+    # grch37 flatfiles name chromosomes without "chr": strip it, as
+    # get_ssm_by_region() does, or tabix silently matches zero rows
+    if(projection == "grch37"){
+      regions_parsed$chrom = gsub("chr", "", regions_parsed$chrom)
+    }
 
     # tabix -R expects a TAB-delimited CHROM/POS/POS_TO file (1-based,
     # inclusive) for non-.bed files -- NOT "chr:start-end" per line (confirmed
