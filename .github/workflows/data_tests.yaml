@@ -1,0 +1,75 @@
+name: GAMBLR.results data tests
+
+# Runs the full test suite, including tests that read GAMBL results, on a
+# self-hosted runner on the GSC network. Setup: see tools/self_hosted_runner.md.
+#
+# The repository is public, so this must never run code from forks on the
+# runner: the job only runs for pull requests from branches in this
+# repository (plus pushes to main and manual runs). Also set
+# Settings > Actions > General > "Require approval for all outside
+# collaborators" as a second guard.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "R/**"
+      - "tests/**"
+      - "DESCRIPTION"
+      - "NAMESPACE"
+      - "inst/extdata/**"
+      - "tools/run_data_tests.R"
+      - ".github/workflows/data_tests.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "R/**"
+      - "tests/**"
+      - "DESCRIPTION"
+      - "NAMESPACE"
+      - "inst/extdata/**"
+      - "tools/run_data_tests.R"
+      - ".github/workflows/data_tests.yaml"
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: "Only run test files matching this regex (e.g. data-ssm)"
+        required: false
+        default: ""
+
+# One run per branch at a time; a new push cancels the older run
+concurrency:
+  group: data-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  data-tests:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, gambl]
+    timeout-minutes: 90
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Run tests
+      env:
+        TEST_FILTER: ${{ github.event.inputs.filter }}
+      # R, the GAMBLR dependencies and GAMBLR_RENV_PROJECT come from the
+      # runner's environment (its .env file), not from this workflow
+      run: Rscript tools/run_data_tests.R . test-results.xml
+
+    - name: Upload test results
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: data-test-results
+        path: |
+          test-results.xml
+          tests/testthat/_snaps/
+        if-no-files-found: ignore

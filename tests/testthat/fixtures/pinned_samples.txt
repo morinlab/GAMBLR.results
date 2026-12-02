@@ -1,0 +1,19 @@
+# Samples used by the data tests (tests/testthat/test-data-*.R).
+# One sample_id per line; blank lines and lines starting with # are ignored.
+# Tests compare exact results for these samples only, so adding cohorts to
+# GAMBL doesn't change them. Changing this list changes the snapshots in
+# tests/testthat/_snaps/: rerun the tests and review with
+# testthat::snapshot_review().
+#
+# Aim for ~10-30 samples covering genome and capture, grch37/hg38 data and
+# a few pathologies, ideally a patient with both genome and capture.
+MCL_Morin_MCL-14T1
+05-13982T         
+MCL_Morin_MCL-75T 
+05-20551T         
+CCS_0683          
+05-22052T         
+CLC00240          
+CLC05009          
+06-16041_tumorB   
+LyCA0131_DNA 
