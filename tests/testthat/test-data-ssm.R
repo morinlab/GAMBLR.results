@@ -91,8 +91,7 @@ test_that("get_ssm_by_samples agrees with get_ssm_by_sample for one sample", {
   one <- head(pinned_meta("genome"), 1)
   multi <- suppressMessages(get_ssm_by_samples(these_samples_metadata = one))
   single <- suppressMessages(get_ssm_by_sample(these_samples_metadata = one,
-                                               this_sample_id = one$sample_id,
-                                               this_seq_type = "genome"))
+                                               this_sample_id = one$sample_id))
   expect_setequal(maf_keys(multi), maf_keys(single))
 })
 
