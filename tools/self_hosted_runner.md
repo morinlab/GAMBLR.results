@@ -16,10 +16,12 @@ TEST_FILTER=data-ssm Rscript tools/run_data_tests.R   # one file
 
 From R: `devtools::test()` (on the GSC network), or
 `Sys.setenv(GAMBLR_DATA_TESTS = "true"); devtools::test()` elsewhere with an
-ssh session set up. testthat runs tests from `tests/testthat`, so first set
-`Sys.setenv(R_CONFIG_FILE = normalizePath("config.yml"))` unless a
-config.yml sits in the checkout or one of its parent directories.
-`tools/run_data_tests.R` does this for you.
+ssh session set up. testthat runs each test file from `tests/testthat`, so
+every data test starts with `local_gambl_test()`, which moves it to
+`GAMBLR_TEST_WD`: the directory holding your config.yml. The script sets
+this to the directory you launch it from; with `devtools::test()`, set it
+yourself (`Sys.setenv(GAMBLR_TEST_WD = getwd())`), or it defaults to the
+package root.
 
 ## Snapshots
 
@@ -53,12 +55,11 @@ doing this is allowed.
    ```
    PATH=/path/to/R/bin:/usr/local/bin:/usr/bin:/bin
    GAMBLR_RENV_PROJECT=/path/to/GAMBLR-dev
-   R_CONFIG_FILE=/path/to/config.yml
+   GAMBLR_TEST_WD=/path/to/directory/with/config.yml
    ```
 
-   Set `R_CONFIG_FILE` to an absolute path: the job runs in a fresh checkout,
-   and testthat runs tests from `tests/testthat`, so a relative `config.yml`
-   isn't found.
+   `GAMBLR_TEST_WD` is required on the runner: each job starts in a fresh
+   checkout, which has no config.yml of its own.
 
    `GAMBLR_RENV_PROJECT` is optional: if set, `tools/run_data_tests.R` loads
    that renv project so the tests use its GAMBLR.data, GAMBLR.helpers,

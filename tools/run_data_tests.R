@@ -12,12 +12,14 @@
 #   GAMBLR_RENV_PROJECT  If set, the renv project to load first, so the tests
 #                        use its library for GAMBLR.data/helpers/utils/viz
 #   TEST_FILTER          If set, only test files matching this regex run
-#   R_CONFIG_FILE        GAMBLR config.yml to use (default: config.yml in the
-#                        launch directory, then in package_path)
+#   GAMBLR_TEST_WD       Directory the data tests run from, which must hold
+#                        GAMBLR's config.yml (default: the launch directory)
 
 args <- commandArgs(trailingOnly = TRUE)
 pkg <- normalizePath(if (length(args) >= 1) args[1] else ".")
-junit_file <- if (length(args) >= 2) args[2] else "test-results.xml"
+# Absolute, because the reporter writes it from inside tests/testthat
+junit_file <- normalizePath(if (length(args) >= 2) args[2] else "test-results.xml",
+                            mustWork = FALSE)
 
 renv_project <- Sys.getenv("GAMBLR_RENV_PROJECT")
 if (nzchar(renv_project)) {
@@ -26,20 +28,15 @@ if (nzchar(renv_project)) {
 
 Sys.setenv(GAMBLR_DATA_TESTS = "true")
 
-# testthat runs the tests from tests/testthat, so a config.yml in the launch
-# directory is no longer in the working directory. config::get() looks only in
-# the working directory and its parents, unless R_CONFIG_FILE names the file:
-# pin it to an absolute path now, before the directory changes.
-config_file <- Sys.getenv("R_CONFIG_FILE")
-if (!nzchar(config_file)) {
-  candidates <- c("config.yml", file.path(pkg, "config.yml"))
-  config_file <- candidates[file.exists(candidates)][1]
+# testthat runs each test file from tests/testthat. The data tests move back
+# to GAMBLR_TEST_WD (see local_gambl_test() in tests/testthat/helper-gambl.R)
+# so GAMBLR finds config.yml there, exactly as in an interactive session.
+test_wd <- Sys.getenv("GAMBLR_TEST_WD", getwd())
+if (!file.exists(file.path(test_wd, "config.yml"))) {
+  stop("No config.yml in ", test_wd, ". Launch from the directory holding it, or set GAMBLR_TEST_WD.")
 }
-if (is.na(config_file) || !file.exists(config_file)) {
-  stop("No config.yml found. Launch from the directory holding it, or set R_CONFIG_FILE to its path.")
-}
-Sys.setenv(R_CONFIG_FILE = normalizePath(config_file))
-cat("Using config:", Sys.getenv("R_CONFIG_FILE"),
+Sys.setenv(GAMBLR_TEST_WD = normalizePath(test_wd))
+cat("Data tests run from:", Sys.getenv("GAMBLR_TEST_WD"),
     "(R_CONFIG_ACTIVE =", Sys.getenv("R_CONFIG_ACTIVE", "default"), ")\n")
 
 filter <- Sys.getenv("TEST_FILTER")

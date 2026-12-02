@@ -3,7 +3,7 @@
 # get_coding_ssm -------------------------------------------------------------
 
 test_that("get_coding_ssm returns coding variants for the requested genomes only", {
-  skip_if_no_gambl()
+  local_gambl_test()
   meta <- pinned_meta("genome")
   maf <- suppressMessages(get_coding_ssm(these_samples_metadata = meta,
                                          projection = "grch37",
@@ -18,7 +18,7 @@ test_that("get_coding_ssm returns coding variants for the requested genomes only
 })
 
 test_that("get_coding_ssm drops Silent variants when include_silent = FALSE", {
-  skip_if_no_gambl()
+  local_gambl_test()
   maf <- suppressMessages(get_coding_ssm(these_samples_metadata = pinned_meta("genome"),
                                          this_seq_type = "genome",
                                          include_silent = FALSE))
@@ -26,7 +26,7 @@ test_that("get_coding_ssm drops Silent variants when include_silent = FALSE", {
 })
 
 test_that("get_coding_ssm hg38 projection has chr-prefixed chromosomes", {
-  skip_if_no_gambl()
+  local_gambl_test()
   maf <- suppressMessages(get_coding_ssm(these_samples_metadata = pinned_meta("genome"),
                                          projection = "hg38",
                                          this_seq_type = "genome"))
@@ -35,7 +35,7 @@ test_that("get_coding_ssm hg38 projection has chr-prefixed chromosomes", {
 })
 
 test_that("get_coding_ssm works for capture samples", {
-  skip_if_no_gambl()
+  local_gambl_test()
   meta <- pinned_meta("capture")
   maf <- suppressMessages(get_coding_ssm(these_samples_metadata = meta,
                                          this_seq_type = "capture"))
@@ -45,7 +45,7 @@ test_that("get_coding_ssm works for capture samples", {
 })
 
 test_that("get_coding_ssm per-sample counts are unchanged for pinned genomes", {
-  skip_if_no_gambl()
+  local_gambl_test()
   maf <- suppressMessages(get_coding_ssm(these_samples_metadata = pinned_meta("genome"),
                                          this_seq_type = "genome"))
   # Changes when the code changes or a pinned sample is reprocessed.
@@ -56,7 +56,7 @@ test_that("get_coding_ssm per-sample counts are unchanged for pinned genomes", {
 # get_ssm_by_samples / get_ssm_by_sample ------------------------------------
 
 test_that("get_ssm_by_samples returns variants for the requested samples only", {
-  skip_if_no_gambl()
+  local_gambl_test()
   meta <- pinned_meta("genome")
   maf <- suppressMessages(get_ssm_by_samples(these_samples_metadata = meta))
 
@@ -67,7 +67,7 @@ test_that("get_ssm_by_samples returns variants for the requested samples only", 
 })
 
 test_that("get_ssm_by_samples respects these_genes", {
-  skip_if_no_gambl()
+  local_gambl_test()
   genes <- c("KMT2D", "CREBBP", "EZH2")
   maf <- suppressMessages(get_ssm_by_samples(these_samples_metadata = pinned_meta("genome"),
                                              these_genes = genes))
@@ -75,7 +75,7 @@ test_that("get_ssm_by_samples respects these_genes", {
 })
 
 test_that("get_ssm_by_samples ignores mrna rows in mixed metadata", {
-  skip_if_no_gambl()
+  local_gambl_test()
   all_meta <- pinned_meta()
   skip_if_not("mrna" %in% all_meta$seq_type, "no pinned mrna samples")
   dna_meta <- pinned_meta(c("genome", "capture"))
@@ -87,7 +87,7 @@ test_that("get_ssm_by_samples ignores mrna rows in mixed metadata", {
 })
 
 test_that("get_ssm_by_samples agrees with get_ssm_by_sample for one sample", {
-  skip_if_no_gambl()
+  local_gambl_test()
   one <- head(pinned_meta("genome"), 1)
   multi <- suppressMessages(get_ssm_by_samples(these_samples_metadata = one))
   single <- suppressMessages(get_ssm_by_sample(these_samples_metadata = one,
@@ -97,7 +97,7 @@ test_that("get_ssm_by_samples agrees with get_ssm_by_sample for one sample", {
 })
 
 test_that("coding SSMs are a subset of all SSMs for the same samples", {
-  skip_if_no_gambl()
+  local_gambl_test()
   meta <- pinned_meta("genome")
   coding <- suppressMessages(get_coding_ssm(these_samples_metadata = meta, this_seq_type = "genome"))
   all_ssm <- suppressMessages(get_ssm_by_samples(these_samples_metadata = meta))
@@ -108,7 +108,7 @@ test_that("coding SSMs are a subset of all SSMs for the same samples", {
 # get_ssm_by_region(s) -------------------------------------------------------
 
 test_that("get_ssm_by_region returns only variants inside the region", {
-  skip_if_no_gambl()
+  local_gambl_test()
   # BCL2, grch37
   maf <- suppressMessages(GAMBLR.results:::get_ssm_by_region(
     region = "chr18:60796500-60988073",
@@ -123,7 +123,7 @@ test_that("get_ssm_by_region returns only variants inside the region", {
 })
 
 test_that("get_ssm_by_regions matches get_ssm_by_region for a single region", {
-  skip_if_no_gambl()
+  local_gambl_test()
   meta <- pinned_meta("genome")
   region <- "chr18:60796500-60988073"
   one <- suppressMessages(GAMBLR.results:::get_ssm_by_region(region = region,

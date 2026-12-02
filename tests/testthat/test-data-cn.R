@@ -13,7 +13,7 @@ overlapping_segments <- function(seg) {
 }
 
 test_that("get_cn_segments returns well-formed segments for the requested genomes", {
-  skip_if_no_gambl()
+  local_gambl_test()
   meta <- pinned_meta("genome")
   seg <- suppressMessages(get_cn_segments(these_samples_metadata = meta,
                                           projection = "grch37",
@@ -29,7 +29,7 @@ test_that("get_cn_segments returns well-formed segments for the requested genome
 })
 
 test_that("get_cn_segments hg38 projection has chr-prefixed chromosomes", {
-  skip_if_no_gambl()
+  local_gambl_test()
   seg <- suppressMessages(get_cn_segments(these_samples_metadata = pinned_meta("genome"),
                                           projection = "hg38",
                                           this_seq_type = "genome"))
@@ -38,7 +38,7 @@ test_that("get_cn_segments hg38 projection has chr-prefixed chromosomes", {
 })
 
 test_that("get_cn_segments labels seq_type when genomes and captures are mixed", {
-  skip_if_no_gambl()
+  local_gambl_test()
   meta <- pinned_meta(c("genome", "capture"))
   skip_if(length(unique(meta$seq_type)) < 2, "pinned samples need both genome and capture")
   seg <- suppressMessages(get_cn_segments(these_samples_metadata = meta))
@@ -47,7 +47,7 @@ test_that("get_cn_segments labels seq_type when genomes and captures are mixed",
 })
 
 test_that("get_cn_segments per-sample segment counts are unchanged for pinned genomes", {
-  skip_if_no_gambl()
+  local_gambl_test()
   seg <- suppressMessages(get_cn_segments(these_samples_metadata = pinned_meta("genome"),
                                           this_seq_type = "genome"))
   # Changes when the code changes or a pinned sample is reprocessed.

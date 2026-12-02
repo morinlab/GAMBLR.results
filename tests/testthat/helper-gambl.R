@@ -13,9 +13,28 @@ gambl_data_available <- function() {
   !isTRUE(GAMBLR.results:::check_host())
 }
 
-skip_if_no_gambl <- function() {
+# Directory the data tests run from: GAMBLR_TEST_WD (tools/run_data_tests.R
+# sets it to the directory it was launched from), else the package root.
+# testthat sources each test file from tests/testthat, but GAMBLR reads
+# config.yml from the working directory, so data tests move back here.
+gambl_test_wd <- function() {
+  wd <- Sys.getenv("GAMBLR_TEST_WD")
+  if (nzchar(wd)) wd else normalizePath(testthat::test_path("..", ".."))
+}
+
+# Call first in every data test: skips the test unless GAMBL data is
+# reachable, then runs the rest of the test from gambl_test_wd()
+local_gambl_test <- function(env = parent.frame()) {
   testthat::skip_if_not(gambl_data_available(),
                         "GAMBL data not reachable (set GAMBLR_DATA_TESTS=true to force)")
+  # Resolve fixture paths before leaving tests/testthat
+  if (is.null(.gambl_test_cache$fixtures_dir)) {
+    .gambl_test_cache$fixtures_dir <- normalizePath(testthat::test_path("fixtures"), mustWork = FALSE)
+  }
+  wd <- gambl_test_wd()
+  testthat::skip_if_not(file.exists(file.path(wd, "config.yml")),
+                        paste("no config.yml in", wd, "(set GAMBLR_TEST_WD)"))
+  withr::local_dir(wd, .local_envir = env)
 }
 
 # Pinned samples ------------------------------------------------------------
@@ -25,7 +44,7 @@ skip_if_no_gambl <- function() {
 # results use only these samples, so new cohorts in GAMBL don't change them.
 
 pinned_samples <- function() {
-  path <- testthat::test_path("fixtures", "pinned_samples.txt")
+  path <- file.path(.gambl_test_cache$fixtures_dir, "pinned_samples.txt")
   testthat::skip_if_not(file.exists(path), "fixtures/pinned_samples.txt not found")
   ids <- trimws(readLines(path, warn = FALSE))
   ids <- ids[nzchar(ids) & !startsWith(ids, "#")]

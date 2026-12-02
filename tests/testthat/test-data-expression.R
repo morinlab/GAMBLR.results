@@ -7,7 +7,7 @@
 test_genes <- c("MYC", "BCL2", "BCL6", "CD19")
 
 test_that("get_gene_expression returns the requested genes for the requested mrna samples", {
-  skip_if_no_gambl()
+  local_gambl_test()
   meta <- pinned_meta("mrna")
   expr <- suppressMessages(get_gene_expression(these_samples_metadata = meta,
                                                hugo_symbols = test_genes))
@@ -20,7 +20,7 @@ test_that("get_gene_expression returns the requested genes for the requested mrn
 })
 
 test_that("get_gene_expression long format has one row per sample and gene", {
-  skip_if_no_gambl()
+  local_gambl_test()
   meta <- pinned_meta("mrna")
   expr <- suppressMessages(get_gene_expression(these_samples_metadata = meta,
                                                hugo_symbols = test_genes,
@@ -32,7 +32,7 @@ test_that("get_gene_expression long format has one row per sample and gene", {
 })
 
 test_that("get_gene_expression with DNA-only metadata finds RNA-seq from the same biopsies", {
-  skip_if_no_gambl()
+  local_gambl_test()
   # No mrna rows, so the function matches on biopsy_id and patient_id instead
   dna_meta <- pinned_meta(c("genome", "capture"))
   expr <- suppressMessages(get_gene_expression(these_samples_metadata = dna_meta,
@@ -43,7 +43,7 @@ test_that("get_gene_expression with DNA-only metadata finds RNA-seq from the sam
 })
 
 test_that("get_gene_expression ensembl_gene_ids and hugo_symbols give the same values", {
-  skip_if_no_gambl()
+  local_gambl_test()
   meta <- pinned_meta("mrna")
   by_hugo <- suppressMessages(get_gene_expression(these_samples_metadata = meta,
                                                   hugo_symbols = "MYC"))
