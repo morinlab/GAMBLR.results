@@ -12,8 +12,11 @@ test_that("get_gambl_metadata returns one row per sample and seq_type", {
 test_that("every pinned sample is in the metadata", {
   local_gambl_test()
   missing_ids <- setdiff(pinned_samples(), all_gambl_metadata()$sample_id)
-  # If this fails, a pinned sample was removed or renamed: update the fixture
-  expect_equal(missing_ids, character(0))
+  # If this fails, a pinned sample was removed, renamed, or collapsed away by
+  # get_gambl_metadata()'s defaults: update the fixture
+  expect(length(missing_ids) == 0,
+         paste("Pinned samples not returned by get_gambl_metadata():",
+               paste(missing_ids, collapse = ", ")))
 })
 
 test_that("pinned samples cover genome, capture and mrna", {

@@ -71,7 +71,10 @@ test_that("get_ssm_by_samples respects these_genes", {
   genes <- c("KMT2D", "CREBBP", "EZH2")
   maf <- suppressMessages(get_ssm_by_samples(these_samples_metadata = pinned_meta("genome"),
                                              these_genes = genes))
-  expect_true(all(maf$Hugo_Symbol %in% genes))
+  other_genes <- setdiff(unique(maf$Hugo_Symbol), genes)
+  expect(length(other_genes) == 0,
+         paste0(length(other_genes), " genes not requested were returned, e.g. ",
+                paste(head(other_genes, 10), collapse = ", ")))
 })
 
 test_that("get_ssm_by_samples ignores mrna rows in mixed metadata", {
