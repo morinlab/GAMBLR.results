@@ -12,7 +12,16 @@ On the GSC server, from a GAMBLR.results checkout:
 ```sh
 Rscript tools/run_data_tests.R                        # everything
 TEST_FILTER=data-ssm Rscript tools/run_data_tests.R   # one file
+GAMBLR_SLOW_TESTS=true Rscript tools/run_data_tests.R # also the slow tests
 ```
+
+Slow tests are skipped unless `GAMBLR_SLOW_TESTS=true`. At the moment these
+are the gene expression tests (`test-data-expression.R`): every
+`get_gene_expression()` call greps the whole tidy expression file, which can
+take many minutes. Pull request checks skip them; to run them on the runner,
+start the workflow by hand (**Actions > GAMBLR.results data tests > Run
+workflow**) and tick "Also run slow tests". Run them before a release or
+when changing expression code.
 
 From R: `devtools::test()` (on the GSC network), or
 `Sys.setenv(GAMBLR_DATA_TESTS = "true"); devtools::test()` elsewhere with an

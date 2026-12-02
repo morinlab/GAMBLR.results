@@ -36,6 +36,11 @@ on:
         description: "Only run test files matching this regex (e.g. data-ssm)"
         required: false
         default: ""
+      slow:
+        description: "Also run slow tests (gene expression)"
+        type: boolean
+        required: false
+        default: false
 
 # One run per branch at a time; a new push cancels the older run
 concurrency:
@@ -60,6 +65,7 @@ jobs:
     - name: Run tests
       env:
         TEST_FILTER: ${{ github.event.inputs.filter }}
+        GAMBLR_SLOW_TESTS: ${{ github.event.inputs.slow == 'true' && 'true' || '' }}
       # R, the GAMBLR dependencies and GAMBLR_RENV_PROJECT come from the
       # runner's environment (its .env file), not from this workflow
       run: Rscript tools/run_data_tests.R . test-results.xml

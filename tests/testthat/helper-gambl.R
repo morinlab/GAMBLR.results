@@ -37,6 +37,12 @@ local_gambl_test <- function(env = parent.frame()) {
   withr::local_dir(wd, .local_envir = env)
 }
 
+# Slow tests (e.g. gene expression) also need GAMBLR_SLOW_TESTS=true
+skip_if_no_slow_tests <- function() {
+  testthat::skip_if_not(identical(Sys.getenv("GAMBLR_SLOW_TESTS"), "true"),
+                        "slow test (set GAMBLR_SLOW_TESTS=true to run)")
+}
+
 # Pinned samples ------------------------------------------------------------
 #
 # tests/testthat/fixtures/pinned_samples.txt: one sample_id per line; blank

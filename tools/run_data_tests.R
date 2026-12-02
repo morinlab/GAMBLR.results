@@ -12,6 +12,7 @@
 #   GAMBLR_RENV_PROJECT  If set, the renv project to load first, so the tests
 #                        use its library for GAMBLR.data/helpers/utils/viz
 #   TEST_FILTER          If set, only test files matching this regex run
+#   GAMBLR_SLOW_TESTS    Set to true to also run slow tests (gene expression)
 #   GAMBLR_TEST_WD       Directory the data tests run from, which must hold
 #                        GAMBLR's config.yml (default: the launch directory)
 
