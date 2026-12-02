@@ -476,7 +476,7 @@ get_ssm_by_samples = function(these_samples_metadata,
 }
 
 #' Run .read_sample_ssm on one file, returning any error instead of raising it.
-#' Self-contained (see [.read_sample_ssm]) so it can run in a bare worker.
+#' Self-contained (see `.read_sample_ssm()`) so it can run in a bare worker.
 #' @noRd
 .ssm_read_worker = function(path, reader, reader_args){
   tryCatch(do.call(reader, c(list(path = path), reader_args)),
