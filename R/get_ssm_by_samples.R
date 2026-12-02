@@ -424,42 +424,15 @@ get_ssm_by_samples = function(these_samples_metadata,
   }
 
   # 2. Read the files, in parallel if requested.
-  reader_args = list(
+  read_results = .parallel_lapply(
+    read_paths[to_read], .read_sample_ssm,
     col_types = GAMBLR.utils::maf_column_classes(),
     variant_classification_filter = variant_classification_filter,
     min_read_support = min_read_support,
     basic_columns = basic_columns,
-    maf_cols = maf_cols
+    maf_cols = maf_cols,
+    num_cores = num_cores
   )
-  available_cores = max(1, parallel::detectCores(), na.rm = TRUE)
-  n_workers = min(num_cores, available_cores, length(to_read))
-  if(n_workers > 1){
-    message(glue::glue("Reading {length(to_read)} MAFs using {n_workers} worker processes"))
-    # --no-init-file: workers don't need anything from the user's .Rprofile
-    # (e.g. renv activation); they get this session's library paths below
-    cl = parallel::makePSOCKcluster(n_workers, rscript_args = "--no-init-file")
-    on.exit(parallel::stopCluster(cl), add = TRUE)
-    # same library paths as this session; one data.table thread per worker
-    # so n_workers processes don't each try to use every core
-    parallel::clusterCall(cl, .libPaths, .libPaths())
-    parallel::clusterEvalQ(cl, {data.table::setDTthreads(1); NULL})
-    # Re-home the functions so serializing them doesn't drag the
-    # GAMBLR.results namespace (and its whole dependency tree) into workers
-    worker_fun = .ssm_read_worker
-    environment(worker_fun) = globalenv()
-    reader_fun = .read_sample_ssm
-    environment(reader_fun) = globalenv()
-    # chunk.size = 1: each result is sent back as soon as it's ready rather
-    # than accumulating in the worker
-    read_results = parallel::parLapplyLB(cl, read_paths[to_read], worker_fun,
-                                         reader = reader_fun,
-                                         reader_args = reader_args,
-                                         chunk.size = 1)
-  }else{
-    read_results = lapply(read_paths[to_read], .ssm_read_worker,
-                          reader = .read_sample_ssm,
-                          reader_args = reader_args)
-  }
 
   # 3. Finish each table in this session
   for(k in seq_along(to_read)){
@@ -473,12 +446,4 @@ get_ssm_by_samples = function(these_samples_metadata,
     results[[i]] = res
   }
   results
-}
-
-#' Run .read_sample_ssm on one file, returning any error instead of raising it.
-#' Self-contained (see `.read_sample_ssm()`) so it can run in a bare worker.
-#' @noRd
-.ssm_read_worker = function(path, reader, reader_args){
-  tryCatch(do.call(reader, c(list(path = path), reader_args)),
-           error = function(e) e)
 }

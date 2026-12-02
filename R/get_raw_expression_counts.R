@@ -15,6 +15,7 @@
 #' @param map_to_symbol Set to TRUE to obtain the mappings between the rows in the count matrix and HGNC gene symbol/alias
 #' @param TPM Set to TRUE to get TPM estimates instead of counts
 #' @param verbose Set to TRUE for more print statements and such
+#' @param num_cores Maximum number of parallel workers used to read the per-sample files (default 8). Set to 1 to read sequentially.
 #' 
 #' @return A list containing a counts matrix and the associated metadata for DESeq2
 #'
@@ -61,7 +62,8 @@ get_raw_expression_counts = function(these_samples_metadata,
                                      from_flatfile=TRUE,
                                      map_to_symbol=FALSE,
                                      verbose=FALSE,
-                                     TPM = FALSE){
+                                     TPM = FALSE,
+                                     num_cores = 8){
   if(missing(these_samples_metadata)){
     
     if(!all_samples & !check){
@@ -103,7 +105,12 @@ get_raw_expression_counts = function(these_samples_metadata,
       print(tail(file_df,150))
     }
     
-    df_list <- suppressMessages(map(file_df$full_path, read_tsv))
+    df_list <- .parallel_lapply(file_df$full_path, .read_tsv_quietly, num_cores = num_cores)
+    failed = vapply(df_list, function(x){inherits(x, "error")}, logical(1))
+    if(any(failed)){
+      stop(paste0("Failed to read ", file_df$full_path[failed][1], ": ",
+                  conditionMessage(df_list[failed][[1]])))
+    }
     expression_long = bind_rows(df_list)
     if(TPM){
       expression_long = expression_long %>% dplyr::select(-count)
@@ -199,4 +206,11 @@ get_raw_expression_counts = function(these_samples_metadata,
   }
   
   
+}
+
+#' readr::read_tsv() without the column-type messages.
+#' Self-contained so it can run in bare parallel workers.
+#' @noRd
+.read_tsv_quietly = function(path){
+  suppressMessages(readr::read_tsv(path))
 }

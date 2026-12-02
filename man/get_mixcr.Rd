@@ -22,7 +22,7 @@ get_mixcr(
 
 \item{base_path}{Optional base directory to override project_base from the config.}
 
-\item{num_cores}{Number of cores used to read the clone files in parallel with \link[parallel:mclapply]{parallel::mclapply}. Default is 8. Set to 1 to read sequentially.}
+\item{num_cores}{Maximum number of parallel workers used to read the clone files (default 8). Set to 1 to read sequentially.}
 
 \item{verbose}{Set to TRUE to print the path of each file being read. Default is FALSE.}
 }

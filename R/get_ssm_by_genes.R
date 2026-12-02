@@ -106,12 +106,12 @@ get_ssm_by_genes = function(genes,
       ashm_coords = GAMBLR.data::hg38_ashm_regions %>%
         rename(c("chrom"="chr_name","ashm_region_start"="hg38_start","ashm_region_end"="hg38_end"))
     }
+    #get gene regions first, padded by expand_by so real gene-attributed
+    #mutations just outside gene_to_region()'s exact span aren't lost
+    #before the Hugo_Symbol filter below even sees them
+    gene_regions = c()
     for(gene in genes){
-        #get gene region first, padded by expand_by so real gene-attributed
-        #mutations just outside gene_to_region()'s exact span aren't lost
-        #before the Hugo_Symbol filter below even sees them
         gene_region = suppressMessages(gene_to_region(gene,projection=projection,pad_length=expand_by))
-       
         if(is.null(gene_region) || length(gene_region)==0){
           warning(paste0("No coordinates found for gene: ", gene, " skipping..."))
           next
@@ -119,27 +119,39 @@ get_ssm_by_genes = function(genes,
         if(verbose){
           message(paste0("Processing gene: ", gene, " with region: ", gene_region))
         }
-        these_samples_metadata = filter(these_samples_metadata,seq_type %in% c("genome","capture"))
-
-        for(s_type in unique(these_samples_metadata$seq_type)){
-            # gene_to_region() resolves `gene` to the right coordinates even
-            # if the actual MAF Hugo_Symbol annotation uses a different name
-            # (e.g. old/new HGNC histone names) for that build -- match on
-            # all known aliases here too, not just the literal input string,
-            # so those rows aren't dropped by this filter.
-            seq_type_ssms = get_ssm_by_region(region=gene_region,
-                                            basic_columns=TRUE,
-                                            streamlined=FALSE,
-                                            these_samples_metadata =  filter(these_samples_metadata,seq_type == s_type),
-                                            projection=projection) %>%
-                                            filter(Hugo_Symbol %in% GAMBLR.utils::expand_gene_aliases(gene))
-            all_ssms[[paste0(gene,"-",s_type)]] = seq_type_ssms %>%
-              mutate(maf_seq_type = s_type)
-
-        }
-
-        all_ssm_maf = do.call("bind_rows",all_ssms)
+        gene_regions[gene] = gene_region
     }
+    if(length(gene_regions) == 0){
+      stop("No coordinates found for any of the requested genes")
+    }
+    if(projection == "grch37"){
+      # match get_ssm_by_region(), which drops any chr prefix for grch37
+      gene_regions = gsub("^chr", "", gene_regions)
+    }
+    these_samples_metadata = filter(these_samples_metadata,seq_type %in% c("genome","capture"))
+
+    # one tabix query per seq_type for all genes, instead of one per gene and seq_type
+    region_ssms = get_ssm_by_regions(regions_list = unname(gene_regions),
+                                     these_samples_metadata = these_samples_metadata,
+                                     basic_columns = TRUE,
+                                     streamlined = FALSE,
+                                     projection = projection,
+                                     apply_curated_blacklist = FALSE)
+
+    for(gene in names(gene_regions)){
+        # gene_to_region() resolves `gene` to the right coordinates even
+        # if the actual MAF Hugo_Symbol annotation uses a different name
+        # (e.g. old/new HGNC histone names) for that build -- match on
+        # all known aliases here too, not just the literal input string,
+        # so those rows aren't dropped by this filter.
+        chunks = region_to_chunks(gene_regions[[gene]])
+        all_ssms[[gene]] = filter(region_ssms,
+                                  Chromosome == chunks$chromosome,
+                                  Start_Position <= as.numeric(chunks$end),
+                                  End_Position >= as.numeric(chunks$start),
+                                  Hugo_Symbol %in% GAMBLR.utils::expand_gene_aliases(gene))
+    }
+    all_ssm_maf = do.call("bind_rows",all_ssms)
     if(drop_silent_outside_ashm_regions){
 
       ashm_coords = mutate(ashm_coords,
