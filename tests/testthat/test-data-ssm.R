@@ -135,3 +135,14 @@ test_that("get_ssm_by_regions matches get_ssm_by_region for a single region", {
                                               basic_columns = TRUE))
   expect_setequal(maf_keys(many), maf_keys(one))
 })
+
+test_that("get_ssm_by_regions accepts comma-formatted regions", {
+  local_gambl_test()
+  meta <- pinned_meta("genome")
+  plain <- suppressMessages(get_ssm_by_regions(regions_list = "chr18:60796500-60988073",
+                                               these_samples_metadata = meta))
+  commas <- suppressMessages(get_ssm_by_regions(regions_list = "chr18:60,796,500-60,988,073",
+                                                these_samples_metadata = meta))
+  expect_gt(nrow(plain), 0)
+  expect_setequal(maf_keys(commas), maf_keys(plain))
+})
