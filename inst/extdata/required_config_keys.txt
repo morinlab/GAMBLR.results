@@ -17,6 +17,7 @@ results_flatfiles$cnv$battenberg_wildcards
 results_flatfiles$cnv_combined$gambl
 results_flatfiles$cnv_combined$icgc_dart
 results_flatfiles$expression$salmon$counts
+results_flatfiles$mixcr
 results_flatfiles$ssm$all$strelka2
 results_flatfiles$ssm$template$cds$augmented
 results_flatfiles$ssm$template$cds$deblacklisted
