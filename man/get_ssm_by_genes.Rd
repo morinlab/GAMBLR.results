@@ -55,7 +55,7 @@ Retrieve all SSMs from GAMBL for one or more genes using a coordinate-based look
 }
 \details{
 Internally, this function uses gene_to_region to obtain the genomic coordinates for each
-gene then it uses get_ssm_by_region to retrieve them.
+gene then it uses get_ssm_by_regions to retrieve them all at once (one tabix pull per seq_type).
 The MAF data returned by this function, unlike get_coding_ssm and get_all_coding_ssm,
 will include all non-coding variant classes (Intron, 5'UTR, 3'UTR, etc).
 }

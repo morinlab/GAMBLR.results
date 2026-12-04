@@ -5,7 +5,7 @@
 #' @description Retrieve all SSMs from GAMBL for one or more genes using a coordinate-based lookup
 #'
 #' @details Internally, this function uses gene_to_region to obtain the genomic coordinates for each
-#' gene then it uses get_ssm_by_region to retrieve them.
+#' gene then it uses get_ssm_by_regions to retrieve them all at once (one tabix pull per seq_type).
 #' The MAF data returned by this function, unlike get_coding_ssm and get_all_coding_ssm,
 #' will include all non-coding variant classes (Intron, 5'UTR, 3'UTR, etc).
 #'
@@ -93,7 +93,6 @@ get_ssm_by_genes = function(genes,
       annotate_ssm_availability(these_samples_metadata, projection = projection)))
   }
 
-    all_ssms = list()
     if(!missing(ashm_regions)){
       message("ashm data frame provided, will use the contents instead of bundled data")
       ashm_coords = ashm_regions
@@ -109,12 +108,17 @@ get_ssm_by_genes = function(genes,
       ashm_coords = GAMBLR.data::hg38_ashm_regions %>%
         rename(c("chrom"="chr_name","ashm_region_start"="hg38_start","ashm_region_end"="hg38_end"))
     }
-    for(gene in genes){
+    # Resolve every gene's padded region first, then fetch them all in one
+    # get_ssm_by_regions() call: one batch tabix -R pull per seq_type instead
+    # of one tabix subprocess (plus config, exclusion-list and file checks)
+    # per gene per seq_type, which was slow on networked filesystems.
+    these_samples_metadata = filter(these_samples_metadata, seq_type %in% c("genome", "capture"))
+    gene_regions = list()
+    for(gene in unique(genes)){
         #get gene region first, padded by expand_by so real gene-attributed
         #mutations just outside gene_to_region()'s exact span aren't lost
         #before the Hugo_Symbol filter below even sees them
         gene_region = suppressMessages(gene_to_region(gene,projection=projection,pad_length=expand_by))
-       
         if(is.null(gene_region) || length(gene_region)==0){
           warning(paste0("No coordinates found for gene: ", gene, " skipping..."))
           next
@@ -122,28 +126,41 @@ get_ssm_by_genes = function(genes,
         if(verbose){
           message(paste0("Processing gene: ", gene, " with region: ", gene_region))
         }
-        these_samples_metadata = filter(these_samples_metadata,seq_type %in% c("genome","capture"))
-
-        for(s_type in unique(these_samples_metadata$seq_type)){
-            # gene_to_region() resolves `gene` to the right coordinates even
-            # if the actual MAF Hugo_Symbol annotation uses a different name
-            # (e.g. old/new HGNC histone names) for that build -- match on
-            # all known aliases here too, not just the literal input string,
-            # so those rows aren't dropped by this filter.
-            seq_type_ssms = get_ssm_by_region(region=gene_region,
-                                            basic_columns=TRUE,
-                                            streamlined=FALSE,
-                                            these_samples_metadata =  filter(these_samples_metadata,seq_type == s_type),
-                                            blacklist_version = blacklist_version,
-                                            projection=projection) %>%
-                                            filter(Hugo_Symbol %in% GAMBLR.utils::expand_gene_aliases(gene))
-            all_ssms[[paste0(gene,"-",s_type)]] = seq_type_ssms %>%
-              mutate(maf_seq_type = s_type)
-
-        }
-
-        all_ssm_maf = do.call("bind_rows",all_ssms)
+        # gene_to_region() resolves `gene` to the right coordinates even if
+        # the MAF's Hugo_Symbol uses a different name (e.g. old/new HGNC
+        # histone names) for that build, so rows are matched on all of the
+        # gene's known aliases, not just the literal input string
+        chunks = strsplit(unname(gene_region[1]), "[:-]")[[1]]
+        gene_regions[[gene]] = data.frame(gene = gene, region = unname(gene_region[1]),
+                                          chrom = chunks[1], start = as.numeric(chunks[2]),
+                                          end = as.numeric(chunks[3]),
+                                          Hugo_Symbol = unique(GAMBLR.utils::expand_gene_aliases(gene)))
     }
+    if(length(gene_regions) == 0){
+      stop("No coordinates found for any of the genes")
+    }
+    gene_regions = do.call("rbind", gene_regions)
+    all_ssm_maf = get_ssm_by_regions(regions_list = unique(gene_regions$region),
+                                     basic_columns = TRUE,
+                                     streamlined = FALSE,
+                                     these_samples_metadata = these_samples_metadata,
+                                     blacklist_version = blacklist_version,
+                                     projection = projection) %>%
+      as.data.frame()
+    # keep a row if it lies in the padded region of a gene whose aliases
+    # include its Hugo_Symbol (what the per-gene pulls did); one row per
+    # mutation even if it's in the regions of two requested genes
+    chrom_of = function(x) gsub("^chr", "", as.character(x))
+    keep = dplyr::inner_join(
+      dplyr::mutate(all_ssm_maf[, c("Hugo_Symbol", "Chromosome", "Start_Position", "End_Position")],
+                    .row = dplyr::row_number(), .chrom = chrom_of(Chromosome)),
+      dplyr::mutate(gene_regions[, c("Hugo_Symbol", "chrom", "start", "end")], .chrom = chrom_of(chrom)),
+      by = c("Hugo_Symbol", ".chrom"), relationship = "many-to-many") %>%
+      dplyr::filter(Start_Position <= end, End_Position >= start) %>%
+      dplyr::pull(.row) %>%
+      unique() %>%
+      sort()
+    all_ssm_maf = all_ssm_maf[keep, , drop = FALSE]
     if(drop_silent_outside_ashm_regions){
 
       ashm_coords = mutate(ashm_coords,
