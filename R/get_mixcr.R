@@ -12,7 +12,7 @@
 #' @param receptor_type Which receptor chains to retrieve. One of "BCR" (IGH, IGK, IGL), "TCR" (TRA, TRB, TRD, TRG) or "both". Default is "BCR". Ignored if `chains` is provided.
 #' @param chains Optional vector of specific chains to retrieve, e.g. "IGH" or c("IGH", "IGK"). Overrides `receptor_type`.
 #' @param base_path Optional base directory to override project_base from the config.
-#' @param num_cores Number of cores used to read the clone files in parallel with [parallel::mclapply]. Default is 8. Set to 1 to read sequentially.
+#' @param num_cores Maximum number of parallel workers used to read the clone files (default 8). Set to 1 to read sequentially.
 #' @param verbose Set to TRUE to print the path of each file being read. Default is FALSE.
 #'
 #' @return A data frame with one row per sample/chain combination with the columns
@@ -78,40 +78,18 @@ get_mixcr = function(these_samples_metadata,
   combos = tidyr::expand_grid(sample_groups, chain = chains) %>%
     mutate(clone_path = as.character(glue::glue_data(., clone_template)))
 
-  get_top_clone = function(sample_id, seq_type, unix_group, chain, clone_path){
-    #checked here so the slow filesystem calls run in parallel.
-    #file.size is NA for missing files; empty files mean no clones were assembled for that chain
-    clone_size = file.size(clone_path)
-    if(is.na(clone_size) || clone_size == 0){
-      return(NULL)
-    }
-    if(verbose){
+  if(verbose){
+    for(clone_path in combos$clone_path[file.exists(combos$clone_path)]){
       message(paste("loading from:", clone_path))
     }
-    clones = suppressMessages(read_tsv(clone_path,
-                                       col_types = cols(.default = "c"),
-                                       progress = FALSE))
-    if(nrow(clones) == 0){
-      return(NULL)
-    }
-    clones %>%
-      mutate(sample_id = sample_id,
-             seq_type = seq_type,
-             chain = chain,
-             readFraction = as.numeric(readFraction)) %>%
-      slice_max(readFraction, n = 1, with_ties = FALSE) %>%
-      dplyr::select(sample_id, seq_type, chain, cloneId, readFraction, starts_with("best"),
-                    num_glycosylation_sites_cdr, potential_ags)
   }
+  tasks = lapply(seq_len(nrow(combos)), function(i) as.list(combos[i, ]))
+  top_clones = .parallel_lapply(tasks, .read_top_mixcr_clone, num_cores = num_cores)
 
-  top_clones = parallel::mclapply(seq_len(nrow(combos)), function(i){
-    do.call(get_top_clone, as.list(combos[i, ]))
-  }, mc.cores = num_cores)
-
-  failed = vapply(top_clones, function(x){inherits(x, "try-error")}, logical(1))
+  failed = vapply(top_clones, function(x){inherits(x, "error")}, logical(1))
   if(any(failed)){
     stop(paste("Failed to read:", paste(combos$clone_path[failed], collapse = ", "),
-               "\n", top_clones[failed][[1]]))
+               "\n", conditionMessage(top_clones[failed][[1]])))
   }
   top_clones = bind_rows(top_clones)
   if(nrow(top_clones) == 0){
@@ -126,4 +104,30 @@ get_mixcr = function(these_samples_metadata,
            num_glycosylation_sites_cdr = as.integer(num_glycosylation_sites_cdr)) %>%
     arrange(sample_id, seq_type, chain)
   return(top_clones)
+}
+
+#' Read one MiXCR clone file and keep its top clone (NULL if missing or empty).
+#' Self-contained (base R, readr, dplyr only) so it can run in bare parallel workers.
+#' @param task List with sample_id, seq_type, chain and clone_path.
+#' @noRd
+.read_top_mixcr_clone = function(task){
+  #file.size is NA for missing files; empty files mean no clones were assembled for that chain
+  clone_size = file.size(task$clone_path)
+  if(is.na(clone_size) || clone_size == 0){
+    return(NULL)
+  }
+  clones = suppressMessages(readr::read_tsv(task$clone_path,
+                                            col_types = readr::cols(.default = "c"),
+                                            progress = FALSE))
+  if(nrow(clones) == 0){
+    return(NULL)
+  }
+  clones = dplyr::mutate(clones,
+                         sample_id = task$sample_id,
+                         seq_type = task$seq_type,
+                         chain = task$chain,
+                         readFraction = as.numeric(readFraction))
+  clones = dplyr::slice_max(clones, readFraction, n = 1, with_ties = FALSE)
+  dplyr::select(clones, sample_id, seq_type, chain, cloneId, readFraction,
+                dplyr::starts_with("best"), num_glycosylation_sites_cdr, potential_ags)
 }

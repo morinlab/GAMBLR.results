@@ -27,12 +27,14 @@ compute_ashm_results_core <- function(sample_table){
   #just annotate BCL2, MYC and CCND1 hypermutation
   regions_df = data.frame(name = c("CCND1","BCL2","MYC"),
   region = c("chr11:69455000-69459900", "chr18:60983000-60989000", "chr8:128747615-128751834"))
-  region_mafs = lapply(regions_df$region, function(x){get_ssm_by_region(region = x, streamlined = FALSE, these_samples_metadata = sample_table)})
-  tibbled_data = tibble(region_mafs, region_name = regions_df$name)
-  unnested_df = tibbled_data %>%
-    unnest_longer(region_mafs)
-
-  unlisted_df = mutate(unnested_df, start = region_mafs$Start_Position, sample_id = region_mafs$Tumor_Sample_Barcode) %>%
+  # grch37 merged MAFs have no chr prefix (get_ssm_by_region used to strip it)
+  regions_df$region = gsub("^chr", "", regions_df$region)
+  # one tabix query for all three regions instead of one per region
+  unlisted_df = get_ssm_by_regions(regions_list = regions_df$region,
+                                   these_samples_metadata = sample_table,
+                                   streamlined = TRUE,
+                                   apply_curated_blacklist = FALSE) %>%
+    mutate(region_name = regions_df$name[match(region_name, regions_df$region)]) %>%
     dplyr::select(start, sample_id, region_name)
 
   tallied = unlisted_df %>%

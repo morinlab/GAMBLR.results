@@ -10,7 +10,8 @@ get_manta_sv_by_samples(
   min_score = 40,
   pass_filters = TRUE,
   projection = "grch37",
-  verbose = TRUE
+  verbose = TRUE,
+  num_cores = 8
 )
 }
 \arguments{
@@ -25,6 +26,8 @@ get_manta_sv_by_samples(
 \item{projection}{The projection of returned calls. Default is grch37.}
 
 \item{verbose}{Set to FALSE to prevent the path of the requested bedpe file to be printed.}
+
+\item{num_cores}{Maximum number of parallel workers used to read the bedpe files (default 8). Set to 1 to read sequentially.}
 }
 \value{
 A data frame containing the Manta outputs from all sample_id in these_samples_metadata in a bedpe-like format with additional columns extracted from the VCF column.

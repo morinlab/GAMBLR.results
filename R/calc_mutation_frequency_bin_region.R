@@ -194,6 +194,7 @@ calc_mutation_frequency_bin_region <- function(region,
 
     region_ssm <- data.frame(metadata) %>%
       dplyr::select(sample_id) %>%
+      dplyr::distinct() %>%
       dplyr::left_join(region_ssm) %>%
       dplyr::filter(!is.na(mutated))
   }
