@@ -14,7 +14,8 @@ get_combined_sv(
   with_metadata = FALSE,
   manta_fallback = FALSE,
   manta_min_vaf = 0.05,
-  manta_min_score = 40
+  manta_min_score = 40,
+  blacklist = TRUE
 )
 }
 \arguments{
@@ -59,6 +60,12 @@ as \code{min_vaf} and \code{min_score} of \link{get_manta_sv}. Defaults 0.05 (th
 combined merge was pre-filtered at; it has no VAF filter for SVs at BCL2,
 BCL6, MYC and CCND1, which the fallback does not reproduce) and 40 (the
 \link{get_manta_sv} default).}
+
+\item{blacklist}{If TRUE (default), drop calls matching GAMBLR.utils'
+curated SV blacklist: likely germline SVs or artifacts that appear as
+somatic calls in tumour-only genomes (see
+\code{\link[GAMBLR.utils:filter_sv_blacklist]{GAMBLR.utils::filter_sv_blacklist()}} and
+\code{\link[GAMBLR.utils:find_recurrent_unmatched_svs]{GAMBLR.utils::find_recurrent_unmatched_svs()}}).}
 }
 \value{
 A data frame in a bedpe-like format with additional columns that allow filtering of high-confidence SVs.

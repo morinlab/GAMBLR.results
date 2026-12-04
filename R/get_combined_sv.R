@@ -46,6 +46,11 @@
 #' combined merge was pre-filtered at; it has no VAF filter for SVs at BCL2,
 #' BCL6, MYC and CCND1, which the fallback does not reproduce) and 40 (the
 #' [get_manta_sv] default).
+#' @param blacklist If TRUE (default), drop calls matching GAMBLR.utils'
+#'   curated SV blacklist: likely germline SVs or artifacts that appear as
+#'   somatic calls in tumour-only genomes (see
+#'   [GAMBLR.utils::filter_sv_blacklist()] and
+#'   [GAMBLR.utils::find_recurrent_unmatched_svs()]).
 #' @return A data frame in a bedpe-like format with additional columns that allow filtering of high-confidence SVs.
 #'
 #' @import config dplyr readr stringr GAMBLR.helpers
@@ -105,7 +110,8 @@ get_combined_sv <- function(these_samples_metadata,
                             with_metadata = FALSE,
                             manta_fallback = FALSE,
                             manta_min_vaf = 0.05,
-                            manta_min_score = 40) {
+                            manta_min_score = 40,
+                            blacklist = TRUE) {
   if(manta_fallback){
     if(missing(these_samples_metadata) || is.null(these_samples_metadata)){
       stop("manta_fallback = TRUE needs these_samples_metadata (the genomes to fill in come from it)")
@@ -227,5 +233,7 @@ get_combined_sv <- function(these_samples_metadata,
     mutate(FILTER = "PASS") # i.e all variants returned with get_combined_sv() all have PASS in the FILTER column.
   all_sv = dplyr::arrange(all_sv,CHROM_A,START_A,tumour_sample_id,VAF_tumour)
   all_sv <- create_genomic_data(all_sv, projection)
+  # likely germline SVs / artifacts from tumour-only genomes
+  if (blacklist) all_sv <- GAMBLR.utils::filter_sv_blacklist(all_sv, projection)
   return(all_sv)
 }

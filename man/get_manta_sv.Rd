@@ -11,6 +11,7 @@ get_manta_sv(
   min_vaf = 0.1,
   min_score = 40,
   pass_filters = TRUE,
+  blacklist = TRUE,
   verbose = TRUE,
   from_cache = TRUE,
   write_to_file = FALSE,
@@ -40,6 +41,12 @@ Default is 40.}
 \item{pass_filters}{If TRUE (default) only return SVs that are annotated with
 PASS in the FILTER column. Set to FALSE to keep all variants,
 regardless if they PASS the filters.}
+
+\item{blacklist}{If TRUE (default), drop calls matching GAMBLR.utils'
+curated SV blacklist: likely germline SVs or artifacts that appear as
+somatic calls in tumour-only genomes (see
+\code{\link[GAMBLR.utils:filter_sv_blacklist]{GAMBLR.utils::filter_sv_blacklist()}} and
+\code{\link[GAMBLR.utils:find_recurrent_unmatched_svs]{GAMBLR.utils::find_recurrent_unmatched_svs()}}).}
 
 \item{verbose}{Set to FALSE to minimize the output to console.
 Default is TRUE. This parameter also dictates the verbose-ness of

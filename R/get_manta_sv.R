@@ -66,6 +66,11 @@
 #' with an `sv_available` column (and `all_available`) saying which samples
 #' have SV data, so samples without SVs can be told from samples without
 #' data. See [annotate_data_availability]. Default FALSE.
+#' @param blacklist If TRUE (default), drop calls matching GAMBLR.utils'
+#'   curated SV blacklist: likely germline SVs or artifacts that appear as
+#'   somatic calls in tumour-only genomes (see
+#'   [GAMBLR.utils::filter_sv_blacklist()] and
+#'   [GAMBLR.utils::find_recurrent_unmatched_svs()]).
 #' @return A data frame in a bedpe-like format with additional
 #' columns that allow filtering of high-confidence SVs.
 #'
@@ -125,6 +130,7 @@ get_manta_sv <- function(these_samples_metadata = NULL,
                          min_vaf = 0.1,
                          min_score = 40,
                          pass_filters = TRUE,
+                         blacklist = TRUE,
                          verbose = TRUE,
                          from_cache = TRUE,
                          write_to_file = FALSE,
@@ -347,5 +353,7 @@ get_manta_sv <- function(these_samples_metadata = NULL,
   #attach genome_build 
   manta_sv = dplyr::arrange(manta_sv,CHROM_A,START_A,tumour_sample_id,VAF_tumour)
   manta_sv = create_genomic_data(manta_sv, projection)
+  # likely germline SVs / artifacts from tumour-only genomes
+  if (blacklist) manta_sv = GAMBLR.utils::filter_sv_blacklist(manta_sv, projection, verbose = verbose)
   return(manta_sv)
 }
