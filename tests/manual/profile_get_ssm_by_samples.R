@@ -73,6 +73,12 @@ read_with = function(n) fn(".parallel_lapply")(
 for(n in cores){
   res = tick(paste0("read + parse, num_cores = ", n), read_with(n))
 }
+# What main does: parse every column, then keep the first 45
+tick("read + parse ALL columns (as on main), 1 core", fn(".parallel_lapply")(
+  read_paths, fn(".read_sample_ssm"),
+  col_types = GAMBLR.utils::maf_column_classes(),
+  variant_classification_filter = NULL, min_read_support = 3,
+  basic_columns = FALSE, maf_cols = NULL, num_cores = 1))
 tick("start/stop 32 PSOCK workers only", {
   cl = parallel::makePSOCKcluster(32, rscript_args = "--no-init-file"); parallel::stopCluster(cl)
 })
