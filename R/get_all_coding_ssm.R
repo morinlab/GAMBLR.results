@@ -15,6 +15,19 @@
 #' MAF is read, so the whole MAF is never in memory), `augmented` or
 #' `min_read_support`.
 #'
+#' @param coding_in_either_build Set to TRUE to also return mutations that
+#' the other genome build's annotation calls coding but this build's doesn't
+#' (default FALSE). Every GAMBL call exists in both builds, but each build
+#' annotates it on its own transcripts, so a coding change in one build can be
+#' "Intron" or "RNA" in the other: in grch37, MAP3K14's coding changes fall on
+#' a non-coding transcript, and in hg38, CSNK2B's Q201* is intronic in a
+#' read-through transcript. The other build's coding MAF is read for the same
+#' samples, its mutations missing from this build's are lifted over
+#' ([GAMBLR.utils::liftover]) and added, keeping the other build's annotation.
+#' A `coding_in_build` column says which build's annotation calls each row
+#' coding. Use it where position matters more than annotation, e.g. for
+#' [GAMBLR.utils::run_dndscv], which annotates mutations itself. Mutations
+#' that don't lift over are left out.
 #' @param with_metadata Set to TRUE to return a list with the mutations
 #' (`maf_data`) and `metadata`: `these_samples_metadata`, all rows kept,
 #' with an `ssm_available` column (and `all_available`) saying which samples
@@ -42,6 +55,7 @@
 get_all_coding_ssm = function(these_samples_metadata = NULL,
                               include_silent=FALSE,
                               with_metadata = FALSE,
+                              coding_in_either_build = FALSE,
                               ...){
   if(with_metadata){
     if(missing(these_samples_metadata) || is.null(these_samples_metadata)){
@@ -54,6 +68,33 @@ get_all_coding_ssm = function(these_samples_metadata = NULL,
   }
   if(missing(these_samples_metadata)){
     stop("these_samples_metadata is required")
+  }
+  if(isTRUE(coding_in_either_build)){
+    args = list(...)
+    projection = if(is.null(args$projection)) "grch37" else args$projection
+    other = if(projection == "grch37") "hg38" else "grch37"
+    this_maf = get_all_coding_ssm(these_samples_metadata, include_silent = include_silent, ...)
+    args$projection = other
+    other_maf = do.call(get_all_coding_ssm, c(list(these_samples_metadata = these_samples_metadata,
+                                                   include_silent = include_silent), args))
+    this_df = as.data.frame(this_maf)
+    this_df$coding_in_build = projection
+    key = function(d) paste(d$Tumor_Sample_Barcode, sub("^chr", "", d$Chromosome), d$Start_Position,
+                            d$Reference_Allele, d$Tumor_Seq_Allele2)
+    added = 0
+    if(nrow(other_maf)){
+      lifted = suppressMessages(GAMBLR.utils::liftover(data_df = as.data.frame(other_maf), mode = "maf",
+                                                       target_build = projection))
+      lifted$Chromosome = as.character(lifted$Chromosome)
+      lifted$Chromosome = if(projection == "hg38") paste0("chr", sub("^chr", "", lifted$Chromosome))
+                          else sub("^chr", "", lifted$Chromosome)
+      lifted = lifted[!key(lifted) %in% key(this_df), intersect(colnames(this_df), colnames(lifted)), drop = FALSE]
+      lifted$coding_in_build = other
+      added = nrow(lifted)
+      this_df = dplyr::bind_rows(this_df, lifted)
+    }
+    message("coding_in_either_build: added ", added, " mutation(s) coding only in the ", other, " annotation")
+    return(GAMBLR.utils::create_maf_data(this_df, projection))
   }
   these_samples_metadata = dplyr::filter(these_samples_metadata,
                                          seq_type!="mrna")

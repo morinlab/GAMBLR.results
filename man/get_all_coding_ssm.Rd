@@ -8,6 +8,7 @@ get_all_coding_ssm(
   these_samples_metadata = NULL,
   include_silent = FALSE,
   with_metadata = FALSE,
+  coding_in_either_build = FALSE,
   ...
 )
 }
@@ -23,6 +24,20 @@ coding regions will also be returned. Default is FALSE.}
 with an \code{ssm_available} column (and \code{all_available}) saying which samples
 have SSM data, so samples without mutations can be told from samples
 without data. See \link{annotate_data_availability}. Default FALSE.}
+
+\item{coding_in_either_build}{Set to TRUE to also return mutations that
+the other genome build's annotation calls coding but this build's doesn't
+(default FALSE). Every GAMBL call exists in both builds, but each build
+annotates it on its own transcripts, so a coding change in one build can be
+"Intron" or "RNA" in the other: in grch37, MAP3K14's coding changes fall on
+a non-coding transcript, and in hg38, CSNK2B's Q201* is intronic in a
+read-through transcript. The other build's coding MAF is read for the same
+samples, its mutations missing from this build's are lifted over
+(\link[GAMBLR.utils:liftover]{GAMBLR.utils::liftover}) and added, keeping the other build's annotation.
+A \code{coding_in_build} column says which build's annotation calls each row
+coding. Use it where position matters more than annotation, e.g. for
+\link[GAMBLR.utils:run_dndscv]{GAMBLR.utils::run_dndscv}, which annotates mutations itself. Mutations
+that don't lift over are left out.}
 
 \item{...}{Additional arguments passed to get_coding_ssm, e.g.
 \code{these_genes} to read only those genes' mutations (filtered while each
