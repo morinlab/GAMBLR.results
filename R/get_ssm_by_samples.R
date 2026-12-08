@@ -7,6 +7,9 @@
 #' In most situations, this should never need to be run with subset_from_merge = TRUE, which is very inefficient.
 #' This function does not scale well to many samples. In most cases, users will actually need either [GAMBLR.results::get_coding_ssm] or [GAMBLR.results::get_ssm_by_region].
 #' See [GAMBLR.results::get_ssm_by_sample] for more information.
+#'
+#' When `subset_from_merge = FALSE`, per-sample MAFs are read in parallel by
+#' lightweight worker processes (see `num_cores`).
 #' Is this function not what you are looking for? Try one of the
 #' related functions; [GAMBLR.results::get_coding_ssm],
 #' [GAMBLR.results::get_ssm_by_regions]
@@ -19,6 +22,8 @@
 #' for "clustered" -- "sage" only has individual per-sample files (see
 #' [GAMBLR.results::get_ssm_by_sample]), so `subset_from_merge` must be left
 #' FALSE (the default) when using it.
+#' @param these_genes Optional vector of gene symbols. If provided, only
+#' variants whose Hugo_Symbol is in it are returned.
 #' @param augmented default: TRUE. Set to FALSE if you instead want
 #' the original MAF from each sample for multi-sample patients instead.
 #' @param projection Obtain variants projected to this reference
@@ -52,6 +57,8 @@
 #' @param engine Specify one of readr or fread_maf (default) to
 #' change how the large files are loaded prior to subsetting.
 #' You may have better performance with one or the other.
+#' @param num_cores Maximum number of parallel workers used to read per-sample
+#' MAFs (default: `num_cores` in the GAMBLR config, else 8). Set to 1 to read sequentially.
 #' @param this_seq_type Deprecated. Inferred from these_samples_metadata
 #' @param these_sample_ids Deprecated. Inferred from these_samples_metadata
 #'
@@ -106,7 +113,8 @@ get_ssm_by_samples = function(these_samples_metadata,
                               engine = 'fread_maf',
                               these_sample_ids,
                               this_seq_type,
-                              with_metadata = FALSE){
+                              with_metadata = FALSE,
+                              num_cores = NULL){
   if(with_metadata){
     if(missing(these_samples_metadata) || is.null(these_samples_metadata)){
       stop("with_metadata = TRUE needs these_samples_metadata")
@@ -131,17 +139,6 @@ get_ssm_by_samples = function(these_samples_metadata,
   }else{
     #drop unsupported seq_type
     these_samples_metadata = dplyr::filter(these_samples_metadata,seq_type!="mrna")
-    if(missing(these_sample_ids)){
-      #assume the user just wants the data for all the sample ids in this data frame
-      seq_type_sample_ids = list()
-      for(a_seq_type in unique(these_samples_metadata$seq_type)){
-        seq_type_sample_ids[[a_seq_type]]=dplyr::filter(these_samples_metadata,seq_type==a_seq_type) %>% pull(sample_id)
-      }
-    }else{
-      these_samples_metadata = these_samples_metadata %>%
-        dplyr::filter(sample_id %in% these_sample_ids) %>%
-        dplyr::filter(!sample_id %in% to_exclude)
-    }
     if(length(unique(these_samples_metadata$seq_type))>1){
       message("metadata provided contained more than one seq_type.")
       print("The value of this_seq_type was ignored and all samples in these_samples_metadata and these_sample_ids (if provided) were included")
@@ -313,44 +310,55 @@ get_ssm_by_samples = function(these_samples_metadata,
     }
 
     if(!subset_from_merge){
-        maf_df_list = list()
-        for(a_seq_type in names(seq_type_sample_ids)){
-          maf_df_list[[a_seq_type]] <- lapply(seq_type_sample_ids[[a_seq_type]],function(this_sample){
-            get_ssm_by_sample(
-              these_samples_metadata = dplyr::filter(these_samples_metadata,
-                sample_id==this_sample,
-                seq_type==a_seq_type),
-              tool_name = tool_name,
-              projection = projection,
-              augmented = augmented,
-              flavour = flavour,
-              min_read_support = min_read_support,
-              basic_columns = basic_columns,
-              maf_cols = maf_cols,
-              variant_classification_filter = variant_classification_filter,
-              blacklist_version = blacklist_version,
-              verbose = FALSE
-            )})
-            broken_mafs <- maf_df_list[[a_seq_type]][sapply(maf_df_list[[a_seq_type]], Negate(is.data.frame))]
-            if(length(broken_mafs) > 0){
-              broken_mafs <- broken_mafs[sapply(broken_mafs, Negate(is.null))]
-              if(length(broken_mafs > 0)){
-                message(glue::glue("There were errors reading in {length(broken_mafs)} MAFs for seq_type {a_seq_type}.\nThe error recorded for the first maf is: "))
-                print(broken_mafs[[1]])
-              }}
-            maf_df_list[[a_seq_type]] <- maf_df_list[[a_seq_type]][sapply(maf_df_list[[a_seq_type]], is.data.frame)]
-            # Create a merge of the current a_seq_type maf
-            maf_df_list[[a_seq_type]] <- do.call(bind_genomic_data, maf_df_list[[a_seq_type]])
-            message(glue::glue("Merged {length(unique(maf_df_list[[a_seq_type]]$Tumor_Sample_Barcode))} samples for seq_type {a_seq_type}"))
-        }
-        # Merge all the maf data frames from different seq_types
-        maf_df_merge <- do.call(bind_genomic_data, maf_df_list)
+      # one task per sample_id/seq_type combination
+      task_meta = dplyr::distinct(these_samples_metadata, sample_id, seq_type, .keep_all = TRUE)
+      maf_list = .get_ssm_for_samples(
+        task_meta,
+        projection = projection,
+        augmented = augmented,
+        flavour = flavour,
+        min_read_support = min_read_support,
+        basic_columns = basic_columns,
+        maf_cols = maf_cols,
+        variant_classification_filter = variant_classification_filter,
+        blacklist_version = blacklist_version,
+        num_cores = num_cores
+      )
+      # stop on the first MAF that couldn't be read, rather than returning the rest
+      failed = which(vapply(maf_list, inherits, logical(1), what = "error"))
+      if(length(failed) > 0){
+        first = failed[1]
+        stop(length(failed), " MAF(s) couldn't be read; the first, for ", task_meta$sample_id[first],
+             " (", task_meta$seq_type[first], "): ", conditionMessage(maf_list[[first]]), call. = FALSE)
+      }
+      maf_df_list = list()
+      for(a_seq_type in unique(task_meta$seq_type)){
+        idx = which(task_meta$seq_type == a_seq_type)
+        these_mafs = maf_list[idx]
+        # drop the references held by maf_list so per-sample tables can be
+        # garbage collected once this seq_type has been merged
+        maf_list[idx] = list(NULL)
+        these_mafs <- these_mafs[sapply(these_mafs, is.data.frame)]
+        # Create a merge of the current a_seq_type maf
+        maf_df_list[[a_seq_type]] <- do.call(bind_genomic_data, these_mafs)
+        rm(these_mafs)
+        message(glue::glue("Merged {length(unique(maf_df_list[[a_seq_type]]$Tumor_Sample_Barcode))} samples for seq_type {a_seq_type}"))
+      }
+      rm(maf_list)
+      # Merge all the maf data frames from different seq_types
+      maf_df_merge <- do.call(bind_genomic_data, maf_df_list)
+      rm(maf_df_list)
     }
   }else{
     # Previously, an unrecognized flavour silently fell through the whole
     # if/else if chain without assigning maf_df_merge at all, only failing
     # later at return() with a confusing "object not found" error.
     stop(glue::glue("flavour must be one of \"clustered\", \"sage\", or \"legacy\"; got \"{flavour}\"."))
+  }
+
+  if(!missing(these_genes)){
+    maf_df_merge = maf_df_merge %>%
+      dplyr::filter(Hugo_Symbol %in% these_genes)
   }
 
   # Apply curated blacklist if requested (default)
@@ -366,4 +374,108 @@ get_ssm_by_samples = function(these_samples_metadata,
   }
 
     return(maf_df_merge)
+}
+
+#' Load per-sample SSM MAFs, optionally in parallel.
+#' Paths are resolved in this session; workers only read files and never load GAMBLR.results.
+#'
+#' @param task_meta Metadata with one row per sample_id/seq_type to load.
+#' @return A list with one element per row of `task_meta`: a maf_data
+#' data frame, NULL (missing file) or an error condition.
+#' @noRd
+.get_ssm_for_samples = function(task_meta,
+                                projection,
+                                augmented,
+                                flavour,
+                                min_read_support,
+                                basic_columns,
+                                maf_cols,
+                                variant_classification_filter,
+                                blacklist_version = "2026-11",
+                                num_cores = NULL){
+  n_tasks = nrow(task_meta)
+  results = vector("list", n_tasks)
+  read_paths = rep(NA_character_, n_tasks)
+  remote_session = check_host()
+
+  # 1. Resolve which file to read for each sample (in this session).
+  for(i in seq_len(n_tasks)){
+    this_row = task_meta[i, , drop = FALSE]
+    paths = tryCatch(.ssm_sample_maf_paths(this_row, projection = projection, flavour = flavour),
+                     error = function(e) e)
+    if(inherits(paths, "error")){
+      results[[i]] = paths
+      next
+    }
+    full_maf_path = paths$full_maf_path
+    aug_maf_path = paths$aug_maf_path
+    if(remote_session){
+      # a gzipped local copy (.maf.gz) counts as present (see resolve_maf_path())
+      if(!maf_file_exists(paths$local_aug_maf_path) && !maf_file_exists(paths$local_full_maf_path)){
+        # Needs to be fetched over ssh. The ssh session can't be shared with
+        # worker processes, so let get_ssm_by_sample() handle it here.
+        results[[i]] = tryCatch(
+          get_ssm_by_sample(
+            these_samples_metadata = this_row,
+            projection = projection,
+            augmented = augmented,
+            flavour = flavour,
+            min_read_support = min_read_support,
+            basic_columns = basic_columns,
+            maf_cols = maf_cols,
+            variant_classification_filter = variant_classification_filter,
+            blacklist_version = blacklist_version,
+            verbose = FALSE
+          ),
+          error = function(e) e)
+        next
+      }
+      full_maf_path = paths$local_full_maf_path
+      aug_maf_path = paths$local_aug_maf_path
+    }
+    if(augmented && maf_file_exists(aug_maf_path)){
+      full_maf_path = aug_maf_path
+    }
+    # the MAF, or its gzipped copy (.maf.gz) if only that exists
+    full_maf_path = resolve_maf_path(full_maf_path)
+    if(!file.exists(full_maf_path)){
+      message(paste("warning: file does not exist, skipping it.", full_maf_path))
+      next
+    }
+    read_paths[i] = full_maf_path
+  }
+
+  to_read = which(!is.na(read_paths))
+  if(length(to_read) == 0){
+    return(results)
+  }
+
+  # 2. Read the files, in parallel if requested.
+  read_results = .parallel_lapply(
+    read_paths[to_read], .read_sample_ssm,
+    col_types = GAMBLR.utils::maf_column_classes(),
+    variant_classification_filter = variant_classification_filter,
+    min_read_support = min_read_support,
+    basic_columns = basic_columns,
+    maf_cols = maf_cols,
+    num_cores = num_cores
+  )
+
+  # 3. Finish each table in this session
+  for(k in seq_along(to_read)){
+    i = to_read[k]
+    res = read_results[[k]]
+    read_results[k] = list(NULL)
+    if(is.data.frame(res)){
+      # in this session: apply_blacklist_version() needs the package, which workers don't load
+      if(blacklist_version != "2026-11"){
+        res = apply_blacklist_version(res, task_meta[i, , drop = FALSE], projection = projection,
+                                      blacklist_version = blacklist_version)
+      }
+      res = mutate(res, maf_seq_type = task_meta$seq_type[i])
+      res = create_maf_data(res, projection)
+    }
+    results[[i]] = res
+  }
+  results
 }

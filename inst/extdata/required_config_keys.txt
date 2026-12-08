@@ -6,6 +6,7 @@ dependencies$tabix
 derived_and_curated
 genome_builds
 mutation_burden
+num_cores
 project_base
 projections
 qc_met

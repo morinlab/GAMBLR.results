@@ -13,7 +13,8 @@ get_raw_expression_counts(
   from_flatfile = TRUE,
   map_to_symbol = FALSE,
   verbose = FALSE,
-  TPM = FALSE
+  TPM = FALSE,
+  num_cores = NULL
 )
 }
 \arguments{
@@ -34,6 +35,8 @@ get_raw_expression_counts(
 \item{verbose}{Set to TRUE for more print statements and such}
 
 \item{TPM}{Set to TRUE to get TPM estimates instead of counts}
+
+\item{num_cores}{Maximum number of parallel workers used to read the per-sample files (default: \code{num_cores} in the GAMBLR config, else 8). Set to 1 to read sequentially.}
 }
 \value{
 A list containing a counts matrix and the associated metadata for DESeq2

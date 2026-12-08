@@ -4,10 +4,16 @@ remote:
     dependencies:
         tabix: "/Users/rmorin/miniconda3/bin/tabix"
     host: "gphost03.bcgsc.ca"
+    # parallel workers for the per-file readers (get_ssm_by_samples() etc.); on a laptop reading the local mirror,
+    # one worker was as fast for plain reads and saves memory
+    num_cores: 1
     results_merged:
         ex_matrix_path: "/icgc_dart/DESeq2-0.0_salmon-1.0/mrna--gambl-icgc-all/vst-matrix.tsv"
 
 default:
+    # parallel workers for the per-file readers (get_ssm_by_samples(), get_manta_sv_by_samples(), get_mixcr(),
+    # get_raw_expression_counts()); a function's num_cores argument overrides it
+    num_cores: 8
     project_base: "/projects/nhl_meta_analysis_scratch/gambl/results_local/"
     repo_base: "/projects/rmorin/projects/gambl-repos/gambl-crushton-canary/"
     archive: "/projects/rmorin/projects/gambl_results/"

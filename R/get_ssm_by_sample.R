@@ -272,8 +272,65 @@ get_ssm_by_sample = function(these_samples_metadata,
       message(paste("warning: file does not exist, skipping it.", full_maf_path))
       return()
     }
+    sample_ssm = NULL
+  }
+  # Reading (when not already loaded via ssh above), type coercion, filtering
+  # and column selection all live in .read_sample_ssm() so that
+  # get_ssm_by_samples() can run exactly the same code in lightweight
+  # parallel workers.
+  sample_ssm = .read_sample_ssm(
+    path = full_maf_path,
+    col_types = GAMBLR.utils::maf_column_classes(),
+    variant_classification_filter = variant_classification_filter,
+    min_read_support = min_read_support,
+    basic_columns = basic_columns,
+    maf_cols = maf_cols,
+    sample_ssm = sample_ssm
+  )
+  if(blacklist_version != "2026-11"){
+    sample_ssm = apply_blacklist_version(sample_ssm, these_samples_metadata,
+                                         projection = projection,
+                                         blacklist_version = blacklist_version,
+                                         verbose = verbose)
+  }
+  sample_ssm = mutate(sample_ssm,maf_seq_type = seq_type)
+  sample_ssm = create_maf_data(sample_ssm,projection)
+  return(sample_ssm)
+}
+
+#' Read and tidy a single sample's SSM MAF.
+#' Must stay self-contained (base R, data.table, dplyr only) so it can run in bare parallel workers.
+#'
+#' @param path Path to the MAF. Ignored if `sample_ssm` is provided.
+#' @param col_types Named vector of canonical MAF column classes
+#' (`GAMBLR.utils::maf_column_classes()`).
+#' @param variant_classification_filter,min_read_support,basic_columns,maf_cols
+#' See [get_ssm_by_sample].
+#' @param sample_ssm Optional, already-loaded MAF to tidy instead of reading
+#' `path` (used when the MAF was grep-filtered on a remote host).
+#' @return A data.table (not yet wrapped with create_maf_data()).
+#' @noRd
+.read_sample_ssm = function(path,
+                            col_types,
+                            variant_classification_filter = NULL,
+                            min_read_support = 3,
+                            basic_columns = TRUE,
+                            maf_cols = NULL,
+                            sample_ssm = NULL){
+  # When basic_columns is set, only parse the first 45 columns rather than
+  # parsing every column and discarding most of them afterwards.
+  select_cols = if(basic_columns) 1:45 else NULL
+  if(is.null(sample_ssm)){
     if(!is.null(variant_classification_filter)){
-      sample_ssm = fread(cmd = grep_classification_cmd(full_maf_path, variant_classification_filter))
+      # grep cheaply drops lines that can't match before the file is parsed.
+      # grep matches whole words anywhere on the line, so this is a fast
+      # superset; the exact dplyr::filter below guarantees correctness.
+      terms = paste(shQuote(variant_classification_filter, type = "sh"), collapse = " -e ")
+      grep_cmd = paste("grep -h -w -F -e Hugo_Symbol -e", terms)
+      # a gzipped MAF (see resolve_maf_path()) is decompressed into the grep, as maf_stream_cmd() does
+      cmd = if(grepl("\\.gz$", path)) paste("gzip -dc", shQuote(path, type = "sh"), "|", grep_cmd)
+            else paste(grep_cmd, shQuote(path, type = "sh"))
+      sample_ssm = data.table::fread(cmd = cmd, select = select_cols)
     }else{
       # fread_maf() applies a rigid, hand-maintained colClasses spec via
       # readr that doesn't necessarily match every flavour's actual column
@@ -281,7 +338,7 @@ get_ssm_by_sample = function(these_samples_metadata,
       # silently drop every row. We already have the header in the file
       # itself, so just let fread infer types directly - consistent with
       # the grep-filtered path above.
-      sample_ssm = fread(full_maf_path)
+      sample_ssm = data.table::fread(path, select = select_cols)
     }
   }
   # fread() infers column types per-file; for sparsely-populated columns
@@ -293,7 +350,6 @@ get_ssm_by_sample = function(these_samples_metadata,
   # the lenient read, rather than constraining the read itself -- this can
   # only turn a genuinely non-conforming value into NA, it never drops rows
   # the way applying colClasses at read time did.
-  col_types = GAMBLR.utils::maf_column_classes()
   for(col in intersect(names(col_types), names(sample_ssm))){
     target = col_types[[col]]
     sample_ssm[[col]] = suppressWarnings(switch(target,
@@ -313,27 +369,17 @@ get_ssm_by_sample = function(these_samples_metadata,
     # drop poorly supported reads, but never drop a row just because
     # t_alt_count itself is missing (e.g. some flavours/deblacklisted
     # MAFs don't populate read-depth columns at all)
-      sample_ssm = dplyr::filter(sample_ssm, t_alt_count >= min_read_support | is.na(t_alt_count))
+    sample_ssm = dplyr::filter(sample_ssm, t_alt_count >= min_read_support | is.na(t_alt_count))
   }
 
-
-  if(blacklist_version != "2026-11"){
-    sample_ssm = apply_blacklist_version(sample_ssm, these_samples_metadata,
-                                         projection = projection,
-                                         blacklist_version = blacklist_version,
-                                         verbose = verbose)
-  }
-
-  #subset maf to only include first 43 columns (default)
+  #subset maf to only include first 45 columns (default)
   if(basic_columns){
     sample_ssm = dplyr::select(sample_ssm, c(1:45))
   }
 
   #subset maf to a specific set of columns (defined in maf_cols)
   if(!is.null(maf_cols) && !basic_columns){
-    sample_ssm = dplyr::select(sample_ssm, all_of(maf_cols))
+    sample_ssm = dplyr::select(sample_ssm, dplyr::all_of(maf_cols))
   }
-  sample_ssm = mutate(sample_ssm,maf_seq_type = seq_type)
-  sample_ssm = create_maf_data(sample_ssm,projection)
-  return(sample_ssm)
+  sample_ssm
 }
