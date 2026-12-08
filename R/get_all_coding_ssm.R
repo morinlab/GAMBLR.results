@@ -10,10 +10,11 @@
 #' sample/seq_type combinations you want. 
 #' @param include_silent If set to TRUE, silent/synonymous mutations in the
 #' coding regions will also be returned. Default is FALSE.
+#' @param apply_curated_blacklist Filter variants that appear in the curated blacklist as specified under config::get("resources")$curated_blacklist. Default: TRUE. 
 #' @param ... Additional arguments passed to get_coding_ssm, e.g.
 #' `these_genes` to read only those genes' mutations (filtered while each
-#' MAF is read, so the whole MAF is never in memory), `augmented` or
-#' `min_read_support`.
+#' MAF is read, so the whole MAF is never in memory), `augmented`,
+#' `min_read_support` or `blacklist_version`.
 #'
 #' @param coding_in_either_build Set to TRUE to also return mutations that
 #' the other genome build's annotation calls coding but this build's doesn't
@@ -54,6 +55,7 @@
 #' maf_some_genes = get_all_coding_ssm(my_meta, these_genes = c("MYD88", "CD79B", "EZH2"))
 get_all_coding_ssm = function(these_samples_metadata = NULL,
                               include_silent=FALSE,
+                              apply_curated_blacklist=TRUE, 
                               with_metadata = FALSE,
                               coding_in_either_build = FALSE,
                               ...){
@@ -73,10 +75,12 @@ get_all_coding_ssm = function(these_samples_metadata = NULL,
     args = list(...)
     projection = if(is.null(args$projection)) "grch37" else args$projection
     other = if(projection == "grch37") "hg38" else "grch37"
-    this_maf = get_all_coding_ssm(these_samples_metadata, include_silent = include_silent, ...)
+    this_maf = get_all_coding_ssm(these_samples_metadata, include_silent = include_silent,
+                                  apply_curated_blacklist = apply_curated_blacklist, ...)
     args$projection = other
     other_maf = do.call(get_all_coding_ssm, c(list(these_samples_metadata = these_samples_metadata,
-                                                   include_silent = include_silent), args))
+                                                   include_silent = include_silent,
+                                                   apply_curated_blacklist = apply_curated_blacklist), args))
     this_df = as.data.frame(this_maf)
     this_df$coding_in_build = projection
     key = function(d) paste(d$Tumor_Sample_Barcode, sub("^chr", "", d$Chromosome), d$Start_Position,
@@ -104,7 +108,8 @@ get_all_coding_ssm = function(these_samples_metadata = NULL,
                                  dplyr::filter(these_samples_metadata,
                                                seq_type=="capture"),
                                this_seq_type = "capture",
-                               include_silent = include_silent,
+                               include_silent = include_silent, 
+                               apply_curated_blacklist=apply_curated_blacklist,
                                ...))) 
   }
   if("genome" %in% seq_types_in_metadata){
@@ -112,7 +117,8 @@ get_all_coding_ssm = function(these_samples_metadata = NULL,
                                 dplyr::filter(these_samples_metadata,
                                               seq_type=="genome"),
                               this_seq_type = "genome", 
-                              include_silent = include_silent,
+                              include_silent = include_silent, 
+                               apply_curated_blacklist=apply_curated_blacklist,
                               ...)))
      
   }

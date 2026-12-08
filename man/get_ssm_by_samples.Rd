@@ -17,6 +17,7 @@ get_ssm_by_samples(
   subset_from_merge = FALSE,
   augmented = TRUE,
   blacklist_version = "2026-11",
+  apply_curated_blacklist = TRUE,
   engine = "fread_maf",
   these_sample_ids,
   this_seq_type,
@@ -71,6 +72,8 @@ the original MAF from each sample for multi-sample patients instead.}
 "2022", to drop the calls the blacklists dropped before the 2026-11
 audit, for results consistent with earlier analyses. See
 \link{apply_blacklist_version}.}
+
+\item{apply_curated_blacklist}{Filter variants that appear in the curated blacklist as specified under config::get("resources")$curated_blacklist. Default: TRUE.}
 
 \item{engine}{Specify one of readr or fread_maf (default) to
 change how the large files are loaded prior to subsetting.

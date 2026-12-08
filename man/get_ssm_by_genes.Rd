@@ -12,6 +12,7 @@ get_ssm_by_genes(
   drop_silent_outside_ashm_regions = FALSE,
   expand_by = 10000,
   blacklist_version = "2026-11",
+  apply_curated_blacklist = TRUE,
   verbose = FALSE,
   with_metadata = FALSE
 )
@@ -40,6 +41,8 @@ below can't recover rows that were never pulled.}
 "2022", to drop the calls the blacklists dropped before the 2026-11
 audit, for results consistent with earlier analyses. See
 \link{apply_blacklist_version}.}
+
+\item{apply_curated_blacklist}{Filter variants that appear in the curated blacklist as specified under config::get("resources")$curated_blacklist. Default: TRUE.}
 
 \item{with_metadata}{Set to TRUE to return a list with the mutations
 (\code{maf_data}) and \code{metadata}: \code{these_samples_metadata}, all rows kept,

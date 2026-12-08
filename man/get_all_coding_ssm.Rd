@@ -7,6 +7,7 @@
 get_all_coding_ssm(
   these_samples_metadata = NULL,
   include_silent = FALSE,
+  apply_curated_blacklist = TRUE,
   with_metadata = FALSE,
   coding_in_either_build = FALSE,
   ...
@@ -18,6 +19,8 @@ sample/seq_type combinations you want.}
 
 \item{include_silent}{If set to TRUE, silent/synonymous mutations in the
 coding regions will also be returned. Default is FALSE.}
+
+\item{apply_curated_blacklist}{Filter variants that appear in the curated blacklist as specified under config::get("resources")$curated_blacklist. Default: TRUE.}
 
 \item{with_metadata}{Set to TRUE to return a list with the mutations
 (\code{maf_data}) and \code{metadata}: \code{these_samples_metadata}, all rows kept,
@@ -41,8 +44,8 @@ that don't lift over are left out.}
 
 \item{...}{Additional arguments passed to get_coding_ssm, e.g.
 \code{these_genes} to read only those genes' mutations (filtered while each
-MAF is read, so the whole MAF is never in memory), \code{augmented} or
-\code{min_read_support}.}
+MAF is read, so the whole MAF is never in memory), \code{augmented},
+\code{min_read_support} or \code{blacklist_version}.}
 }
 \value{
 A data frame containing all the MAF data columns (one row per

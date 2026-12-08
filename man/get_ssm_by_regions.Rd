@@ -17,6 +17,7 @@ get_ssm_by_regions(
   projection = "grch37",
   min_read_support = 3,
   blacklist_version = "2026-11",
+  apply_curated_blacklist = TRUE,
   verbose = FALSE,
   these_sample_ids,
   this_seq_type,
@@ -73,6 +74,8 @@ kept unfiltered, with a message; 0 or less applies no filter.}
 "2022", to drop the calls the blacklists dropped before the 2026-11
 audit, for results consistent with earlier analyses. See
 \link{apply_blacklist_version}. Not applied to \code{maf_data}.}
+
+\item{apply_curated_blacklist}{Filter variants that appear in the curated blacklist as specified under config::get("resources")$curated_blacklist. Default: TRUE.}
 
 \item{verbose}{Boolean parameter set to FALSE per default.}
 

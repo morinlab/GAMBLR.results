@@ -61,17 +61,26 @@
 #'   \item{fastq_link_name}{Standardized naming for symbolic link for FASTQ file, if used (not usually relevant for GAMBLR)}
 #'   \item{sex}{Sex of the patient ("M", "F" or NA), from the patient-level GAMBL outcome table (see Details).}
 #'   \item{unix_group}{Whether a source is external and restricted by data access agreements (icgc_dart) or internal (gambl)}
-#'   \item{COO_consensus}{Consensus cell of origin (ABC, GCB, UNCLASS): the DLBCL90 call, else gneSeqCOO.}
-#'   \item{DHITsig_consensus}{Consensus DHITsig (DZsig) call (POS, NEG, UNCLASS): the DLBCL90 call, else gneSeqCOO's DZsig. DHITsig is a GCB signature but ABC tumours have calls too; use consensus_coo_dhitsig to compare DHITsig groups.}
-#'   \item{consensus_coo_dhitsig}{Cell of origin and DHITsig combined, for DLBCL: ABC, DHITsigPos, DHITsigNeg or DHITsig-IND (unclassified DHITsig), from COO_consensus and DHITsig_consensus. NA outside DLBCL.}
-#'   \item{DLBCL90_dlbcl_call}{TODO}
-#'   \item{DLBCL90_dhitsig_call}{TODO}
-#'   \item{res_id}{duplicate of sample_id for local samples and NA otherwise}
+#'   \item{COO_consensus}{COO status for each tumour based on first NanoString then gneSeq_COO_corrected then published cohort metadata as available. Factor levels: "GCB", "UNCLASS", "ABC"}
+#'   \item{DHITsig_consensus}{DHITsig status for each tumour based on first NanoString then gneSeq_DZsig as available. Factor levels: "DHITsigPOS", "DHITsig-IND", "DHITsigNEG"}
+#'   \item{DZsig_consensus}{DZsig status for each tumour based on first NanoString then gneSeq_DZsig as available. Identical to DHITsig_consensus except using current "DZ" terminology. Factor levels: "DZsigPOS", "DZsig-IND", "DZsigNEG"}
+#'   \item{consensus_coo_dhitsig}{Consensus refined COO classification combining COO and DHITsig status. Factor levels: "DHITsig", "GCB", "ABC", "UNCLASS"}
+#'   \item{consensus_coo_dzsig}{Consensus refined COO classification combining COO and DZsig status. Identical to consensus_coo_dhitsig except using current "DZ" terminology. Factor levels: "DZ", "GCB", "ABC", "UNCLASS"}
 #'   \item{DLBCL90_code_set}{Code set used for DLBCL90 call. One of DLBCL90 DLBCL90v2 DLBCL90v3}
-#'   \item{DLBCL90_dlbcl_score}{TODO}
-#'   \item{DLBCL90_pmbl_score}{TODO}
-#'   \item{DLBCL90_pmbl_call}{TODO}
-#'   \item{DLBCL90_dhitsig_score}{TODO}
+#'   \item{DLBCL90_dlbcl_call}{NanoString DLBCL90 call for the DLBCL subtype}
+#'   \item{DLBCL90_dlbcl_score}{NanoString DLBCL90 score for the DLBCL subtype}
+#'   \item{DLBCL90_dhitsig_call}{NanoString DLBCL90 call for the DHITsig subtype}
+#'   \item{DLBCL90_dhitsig_score}{NanoString DLBCL90 score for the DHITsig subtype}
+#'   \item{DLBCL90_pmbl_call}{NanoString DLBCL90 call for the PMBL subtype}
+#'   \item{DLBCL90_pmbl_score}{NanoString DLBCL90 score for the PMBL subtype}
+#'   \item{gneSeq_LPS_COO}{Raw LPS scores output by gneSeqCOO. }
+#'   \item{gneSeq_COO}{COO classifications based on raw gneSeqCOO LPS values. Values: "GCB", "ABC", "UNCLASS"}
+#'   \item{gneSeq_LPS_COO_corrected}{Raw LPS scores output by gneSeqCOO after score correction. }
+#'   \item{gneSeq_COO_corrected}{COO classifications based on score corrected gneSeqCOO LPS values. Values: "GCB", "ABC", "UNCLASS"}
+#'   \item{gneSeq_LPS_DZsig}{DZsig scores output by gneSeqDZsig. }
+#'   \item{gneSeq_DZsig}{DZsig classifications based on gneSeqDZsig LPS values. Values: "DZsigNEG", "DZsigPOS", "DZsig-IND"}
+#'   \item{gneSeq_refined_COO}{Refined COO classification from gneSeq combining COO and DZsig status. Values: "DZsigPOS", "GCB", "ABC", "UNCLASS"}
+#'   \item{gneSeq_refined_COO_corrected}{Refined COO classification from gneSeq combining COO and DZsig status. Values: "DZsigPOS", "GCB", "ABC", "UNCLASS"}
 #'   \item{myc_ba}{Result from breakapart FISH for MYC locus}
 #'   \item{myc_cn}{Result from copy number FISH for MYC locus}
 #'   \item{bcl2_ba}{Result from breakapart FISH for BCL2 locus}
@@ -105,6 +114,11 @@
 #' #basic usage
 #' my_metadata = suppressMessages(get_gambl_metadata())
 #' dplyr::group_by(my_metadata,pathology,seq_type) %>% dplyr::count()
+#' 
+#' meta <- get_gambl_metadata()  
+#' schmitz <- dplyr::filter(meta, cohort == "dlbcl_schmitz", seq_type == "capture")  
+#' table(schmitz$COO_consensus, schmitz$consensus_coo_dzsig, useNA = "ifany")  
+#' 
 #' \dontrun{
 #'   # Rarely needed but can be useful for some applications:
 #'   # override default filters and request metadata for samples
@@ -379,20 +393,49 @@ get_gambl_metadata = function(dna_seq_type_priority = "genome",
       Tumor_Sample_Barcode = sample_id
       )
 
-  
-  # Cell of origin and DHITsig combined, from the consensus calls (DLBCL90, then gneSeq; the older PRPS calls are
-  # no longer in the biopsy metadata). DHITsig is a GCB signature, so ABC tumours are "ABC" whatever their
-  # DHITsig call; an unclassified DHITsig call is "DHITsig-IND".
+  # Tidy DHITsig_consensus and create DZsig_consensus column
   all_meta_kept <- all_meta_kept %>%
-    dplyr::mutate(
-        consensus_coo_dhitsig = case_when(
-            pathology != "DLBCL" ~ NA,
-            COO_consensus == "ABC" ~ COO_consensus,
-            DHITsig_consensus == "POS" ~ "DHITsigPos",
-            DHITsig_consensus == "NEG" ~ "DHITsigNeg",
-            DHITsig_consensus == "UNCLASS" ~ "DHITsig-IND",
-            TRUE ~ NA)
-    )
+    dplyr::select(-matches("PRPS")) %>% 
+    dplyr::mutate(DHITsig_consensus = case_when(
+      DHITsig_consensus == "NEG" ~ "DHITsigNEG",
+      DHITsig_consensus == "POS" ~ "DHITsigPOS",
+      DHITsig_consensus == "UNCLASS" ~ "DHITsig-IND",
+      DHITsig_consensus == "DHITsigNeg" ~ "DHITsigNEG",
+      DHITsig_consensus == "DHITsigPos" ~ "DHITsigPOS", 
+      TRUE ~ DHITsig_consensus
+    )) %>% 
+    dplyr::mutate(DHITsig_consensus = factor(DHITsig_consensus, levels = c("DHITsigPOS", "DHITsig-IND", "DHITsigNEG"))) %>%
+    dplyr::mutate(DZsig_consensus = factor(str_replace(DHITsig_consensus, "DHITsig", "DZsig"), levels = c("DZsigPOS", "DZsig-IND", "DZsigNEG")))
+  
+  # Tidy refined COO consensus_coo_dhitsig column and create consensus_coo_dzsig column
+  all_meta_kept <- all_meta_kept %>%
+    dplyr::mutate(consensus_coo_dhitsig = case_when(
+      !pathology %in% c(
+        "DLBCL", 
+        "COM", 
+        "COMFL", 
+        "DLBCL-BL-like", 
+        "DLBCL_ALK", 
+        "DLBCL_CNS_relapse", 
+        "DLBCL_extranodal", 
+        "DLBCL_testicular",
+        "HGBL", 
+        "HGBL-DH-BCL2", 
+        "HGBL-NOS", 
+        "NS1", 
+        "NS2", 
+        "PCNSL", 
+        "PMBCL", 
+        "UNSPECIFIED"
+      ) ~ NA,
+      COO_consensus == "ABC" ~ COO_consensus,
+      DHITsig_consensus == "DHITsigPOS" ~ "DHITsig",
+      COO_consensus == "Unclassified" ~ "UNCLASS",
+      !is.na(COO_consensus) ~ COO_consensus
+      )) %>%
+    dplyr::mutate(consensus_coo_dhitsig = factor(consensus_coo_dhitsig, levels = c("DHITsig", "GCB", "UNCLASS", "ABC"))) %>% 
+    dplyr::mutate(consensus_coo_dzsig = factor(str_replace_all(consensus_coo_dhitsig, "DHITsig", "DZ"), levels = c("DZ", "GCB", "UNCLASS", "ABC")))
+  
   
   
     if(also_normals){

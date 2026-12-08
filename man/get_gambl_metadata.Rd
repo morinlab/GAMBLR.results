@@ -87,17 +87,26 @@ A data frame with metadata for each biopsy in GAMBL
 \item{fastq_link_name}{Standardized naming for symbolic link for FASTQ file, if used (not usually relevant for GAMBLR)}
 \item{sex}{Sex of the patient ("M", "F" or NA), from the patient-level GAMBL outcome table (see Details).}
 \item{unix_group}{Whether a source is external and restricted by data access agreements (icgc_dart) or internal (gambl)}
-\item{COO_consensus}{Consensus cell of origin (ABC, GCB, UNCLASS): the DLBCL90 call, else gneSeqCOO.}
-\item{DHITsig_consensus}{Consensus DHITsig (DZsig) call (POS, NEG, UNCLASS): the DLBCL90 call, else gneSeqCOO's DZsig. DHITsig is a GCB signature but ABC tumours have calls too; use consensus_coo_dhitsig to compare DHITsig groups.}
-\item{consensus_coo_dhitsig}{Cell of origin and DHITsig combined, for DLBCL: ABC, DHITsigPos, DHITsigNeg or DHITsig-IND (unclassified DHITsig), from COO_consensus and DHITsig_consensus. NA outside DLBCL.}
-\item{DLBCL90_dlbcl_call}{TODO}
-\item{DLBCL90_dhitsig_call}{TODO}
-\item{res_id}{duplicate of sample_id for local samples and NA otherwise}
+\item{COO_consensus}{COO status for each tumour based on first NanoString then gneSeq_COO_corrected then published cohort metadata as available. Factor levels: "GCB", "UNCLASS", "ABC"}
+\item{DHITsig_consensus}{DHITsig status for each tumour based on first NanoString then gneSeq_DZsig as available. Factor levels: "DHITsigPOS", "DHITsig-IND", "DHITsigNEG"}
+\item{DZsig_consensus}{DZsig status for each tumour based on first NanoString then gneSeq_DZsig as available. Identical to DHITsig_consensus except using current "DZ" terminology. Factor levels: "DZsigPOS", "DZsig-IND", "DZsigNEG"}
+\item{consensus_coo_dhitsig}{Consensus refined COO classification combining COO and DHITsig status. Factor levels: "DHITsig", "GCB", "ABC", "UNCLASS"}
+\item{consensus_coo_dzsig}{Consensus refined COO classification combining COO and DZsig status. Identical to consensus_coo_dhitsig except using current "DZ" terminology. Factor levels: "DZ", "GCB", "ABC", "UNCLASS"}
 \item{DLBCL90_code_set}{Code set used for DLBCL90 call. One of DLBCL90 DLBCL90v2 DLBCL90v3}
-\item{DLBCL90_dlbcl_score}{TODO}
-\item{DLBCL90_pmbl_score}{TODO}
-\item{DLBCL90_pmbl_call}{TODO}
-\item{DLBCL90_dhitsig_score}{TODO}
+\item{DLBCL90_dlbcl_call}{NanoString DLBCL90 call for the DLBCL subtype}
+\item{DLBCL90_dlbcl_score}{NanoString DLBCL90 score for the DLBCL subtype}
+\item{DLBCL90_dhitsig_call}{NanoString DLBCL90 call for the DHITsig subtype}
+\item{DLBCL90_dhitsig_score}{NanoString DLBCL90 score for the DHITsig subtype}
+\item{DLBCL90_pmbl_call}{NanoString DLBCL90 call for the PMBL subtype}
+\item{DLBCL90_pmbl_score}{NanoString DLBCL90 score for the PMBL subtype}
+\item{gneSeq_LPS_COO}{Raw LPS scores output by gneSeqCOO. }
+\item{gneSeq_COO}{COO classifications based on raw gneSeqCOO LPS values. Values: "GCB", "ABC", "UNCLASS"}
+\item{gneSeq_LPS_COO_corrected}{Raw LPS scores output by gneSeqCOO after score correction. }
+\item{gneSeq_COO_corrected}{COO classifications based on score corrected gneSeqCOO LPS values. Values: "GCB", "ABC", "UNCLASS"}
+\item{gneSeq_LPS_DZsig}{DZsig scores output by gneSeqDZsig. }
+\item{gneSeq_DZsig}{DZsig classifications based on gneSeqDZsig LPS values. Values: "DZsigNEG", "DZsigPOS", "DZsig-IND"}
+\item{gneSeq_refined_COO}{Refined COO classification from gneSeq combining COO and DZsig status. Values: "DZsigPOS", "GCB", "ABC", "UNCLASS"}
+\item{gneSeq_refined_COO_corrected}{Refined COO classification from gneSeq combining COO and DZsig status. Values: "DZsigPOS", "GCB", "ABC", "UNCLASS"}
 \item{myc_ba}{Result from breakapart FISH for MYC locus}
 \item{myc_cn}{Result from copy number FISH for MYC locus}
 \item{bcl2_ba}{Result from breakapart FISH for BCL2 locus}
@@ -142,6 +151,11 @@ for one patient can disagree. It's NA for patients without a known sex.
 #basic usage
 my_metadata = suppressMessages(get_gambl_metadata())
 dplyr::group_by(my_metadata,pathology,seq_type) \%>\% dplyr::count()
+
+meta <- get_gambl_metadata()  
+schmitz <- dplyr::filter(meta, cohort == "dlbcl_schmitz", seq_type == "capture")  
+table(schmitz$COO_consensus, schmitz$consensus_coo_dzsig, useNA = "ifany")  
+
 \dontrun{
   # Rarely needed but can be useful for some applications:
   # override default filters and request metadata for samples
