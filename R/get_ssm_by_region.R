@@ -228,24 +228,17 @@ get_ssm_by_region = function(chromosome,
   #split region into chunks (chr, start, end) and deal with chr prefixes based on the selected projection
   if(!region == ""){
     region = gsub(",", "", region)
+    region = .match_chr_prefix(region, projection)
     split_chunks = unlist(strsplit(region, ":"))
-    if(projection == "grch37"){
-      region = stringr::str_replace(region, "chr", "")
-    }
     chromosome = split_chunks[1]
     startend = unlist(strsplit(split_chunks[2], "-"))
     qstart = as.numeric(startend[1])
     qend = as.numeric(startend[2])
   }else{
-    if(projection =="grch37"){
-      chromosome = gsub("chr", "", chromosome)
-    }
+    chromosome = .match_chr_prefix(chromosome, projection)
     region = paste0(chromosome, ":", qstart, "-", qend)
   }
-
-  if(projection =="grch37"){
-    chromosome = gsub("chr", "", chromosome)
-  }
+  # (chromosome names follow the projection's merged MAFs: grch37 "3", hg38 "chr3")
   # a region without a chromosome or coordinates must stop (tabix would return
   # a whole chromosome or file)
   .check_query_regions(paste0(chromosome, ":", qstart, "-", qend))

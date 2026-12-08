@@ -185,6 +185,11 @@ get_ssm_by_regions = function(regions_list,
   # an empty or malformed region list must stop: otherwise the query isn't
   # restricted (an empty tabix -R list returns every mutation of the samples)
   .check_query_regions(regions)
+  # the merged MAFs name chromosomes as in their build (grch37 "3", hg38 "chr3"),
+  # and tabix silently returns nothing for the other style; queries are made in
+  # the projection's style, but the caller's region strings stay the labels
+  region_labels = regions
+  regions = .match_chr_prefix(regions, projection)
   if(verbose){
     print(regions)
   }
@@ -359,7 +364,7 @@ get_ssm_by_regions = function(regions_list,
       # rows tabix already matched to the requested regions. Reuses the
       # chrom/start/end already parsed above for the -R regions file.
       regions_df = regions_parsed
-      regions_df$name = if(use_name_column) regions_bed[["name"]] else regions
+      regions_df$name = if(use_name_column) regions_bed[["name"]] else region_labels
       region_mafs = GAMBLR.helpers::cool_overlaps(
         muts_all, regions_df,
         columns2 = c("chrom", "start", "end")
@@ -406,7 +411,7 @@ get_ssm_by_regions = function(regions_list,
     }
 
     if(!use_name_column){
-      names(region_mafs) <- regions
+      names(region_mafs) <- region_labels
     }else{
       names(region_mafs) <- regions_bed[["name"]]
     }
@@ -434,6 +439,13 @@ get_ssm_by_regions = function(regions_list,
       return(region_mafs)
     }
   }
+}
+
+# Give chromosome names (alone or at the start of "chr:start-end" strings) the
+# style of this projection's merged MAFs: no prefix for grch37, "chr" for hg38.
+.match_chr_prefix = function(x, projection){
+  x = sub("^chr", "", as.character(x), ignore.case = TRUE)
+  if(projection == "hg38") paste0("chr", x) else x
 }
 
 # Regions for an SSM query, as "chr:start-end": stop unless there is at least
