@@ -82,7 +82,7 @@ get_all_coding_ssm = function(these_samples_metadata = NULL,
                                                    include_silent = include_silent,
                                                    apply_curated_blacklist = apply_curated_blacklist), args))
     this_df = as.data.frame(this_maf)
-    this_df$coding_in_build = projection
+    this_df$coding_in_build = rep(projection, nrow(this_df))
     key = function(d) paste(d$Tumor_Sample_Barcode, sub("^chr", "", d$Chromosome), d$Start_Position,
                             d$Reference_Allele, d$Tumor_Seq_Allele2)
     added = 0
@@ -93,7 +93,7 @@ get_all_coding_ssm = function(these_samples_metadata = NULL,
       lifted$Chromosome = if(projection == "hg38") paste0("chr", sub("^chr", "", lifted$Chromosome))
                           else sub("^chr", "", lifted$Chromosome)
       lifted = lifted[!key(lifted) %in% key(this_df), intersect(colnames(this_df), colnames(lifted)), drop = FALSE]
-      lifted$coding_in_build = other
+      lifted$coding_in_build = rep(other, nrow(lifted))
       added = nrow(lifted)
       this_df = dplyr::bind_rows(this_df, lifted)
     }
