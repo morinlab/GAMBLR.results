@@ -11,10 +11,12 @@ get_coding_ssm(
   this_seq_type = "genome",
   basic_columns = TRUE,
   maf_cols = NULL,
+  these_genes = NULL,
   augmented = TRUE,
   min_read_support = 3,
   groups = c("gambl", "icgc_dart"),
   include_silent = TRUE,
+  blacklist_version = "2026-11",
   engine,
   verbose = FALSE,
   limit_cohort,
@@ -50,6 +52,12 @@ which columns to be returned within the MAF. This parameter can either
 be a vector of indexes (integer) or a vector of characters (matching
 columns in MAF).}
 
+\item{these_genes}{Optional gene symbols (Hugo_Symbol as in the MAF): only
+their mutations are returned. Applied while the MAF is read, together with
+the samples of \code{these_samples_metadata} (of \code{this_seq_type}), so other
+rows never reach memory (see \link[GAMBLR.utils:fread_maf]{GAMBLR.utils::fread_maf}). Default NULL: all
+genes.}
+
 \item{augmented}{Set to FALSE if you instead want the original MAF from
 each sample for multi-sample patients instead of the augmented MAF}
 
@@ -60,6 +68,11 @@ reads in t_alt_count (for cleaning up augmented MAFs)}
 
 \item{include_silent}{Logical indicating whether to include
 silent mutations in coding regions (i.e. synonymous). Default is TRUE.}
+
+\item{blacklist_version}{"2026-11" (default; the current blacklists) or
+"2022", to drop the calls the blacklists dropped before the 2026-11
+audit, for results consistent with earlier analyses. See
+\link{apply_blacklist_version}.}
 
 \item{engine}{Deprecated. Ignored}
 

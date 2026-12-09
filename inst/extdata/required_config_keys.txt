@@ -5,10 +5,13 @@ dependencies$bedToBigBed
 dependencies$tabix
 derived_and_curated
 genome_builds
+mutation_burden
+num_cores
 project_base
 projections
 qc_met
 repo_base
+resources$blacklist$removed$template
 resources$blacklist$template
 resources$curated_blacklist
 results_directories$manta

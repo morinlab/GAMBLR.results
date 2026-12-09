@@ -11,6 +11,7 @@ get_ssm_by_genes(
   ashm_regions,
   drop_silent_outside_ashm_regions = FALSE,
   expand_by = 10000,
+  blacklist_version = "2026-11",
   apply_curated_blacklist = TRUE,
   verbose = FALSE,
   with_metadata = FALSE
@@ -36,6 +37,11 @@ span (promoter/UTR/annotation-source discrepancies, e.g. a long first
 intron) are never fetched in the first place, and the Hugo_Symbol filter
 below can't recover rows that were never pulled.}
 
+\item{blacklist_version}{"2026-11" (default; the current blacklists) or
+"2022", to drop the calls the blacklists dropped before the 2026-11
+audit, for results consistent with earlier analyses. See
+\link{apply_blacklist_version}.}
+
 \item{apply_curated_blacklist}{Filter variants that appear in the curated blacklist as specified under config::get("resources")$curated_blacklist. Default: TRUE.}
 
 \item{with_metadata}{Set to TRUE to return a list with the mutations
@@ -52,7 +58,7 @@ Retrieve all SSMs from GAMBL for one or more genes using a coordinate-based look
 }
 \details{
 Internally, this function uses gene_to_region to obtain the genomic coordinates for each
-gene then it uses get_ssm_by_region to retrieve them.
+gene then it uses get_ssm_by_regions to retrieve them all at once (one tabix pull per seq_type).
 The MAF data returned by this function, unlike get_coding_ssm and get_all_coding_ssm,
 will include all non-coding variant classes (Intron, 5'UTR, 3'UTR, etc).
 }

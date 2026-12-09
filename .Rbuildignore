@@ -4,4 +4,6 @@
 ^\.Rproj\.user$
 ^LICENSE\.md$
 ^vignettes/articles$
+^\.shinychat$
 ^\.github$
+^tests/manual$

@@ -49,8 +49,15 @@ compute_ssm_results_core <- function(sample_table,
   # min_read_support = 0 preserves this function's original behaviour of
   # not filtering by read support at all -- get_ssm_by_sample()'s own
   # filter is skipped when its threshold is 0/falsy.
+  # samples whose MAF doesn't exist get NA rows without being read (get_ssm_by_samples() fails when none of the
+  # requested MAFs exist)
+  readable = ssm_samples_with_input(sample_table, projection)
+  if(nrow(readable) == 0){
+    return(data.frame(sample_id = sample_table$sample_id, total_ssm = NA_integer_, mean_vaf = NA_real_,
+                      coding_ssm = NA_integer_))
+  }
   muts = get_ssm_by_samples(
-    these_samples_metadata = sample_table,
+    these_samples_metadata = readable,
     projection = projection,
     augmented = FALSE,
     min_read_support = 0,
@@ -135,4 +142,40 @@ collate_ssm_results = function(sample_table,
   sample_table = dplyr::left_join(sample_table, new_cols, by = "sample_id")
 
   return(sample_table)
+}
+
+#' @title Input MAF of each sample, for the collate cache's provenance.
+#'
+#' @description The per-sample MAF that `get_ssm_by_samples()` (and so
+#' `compute_ssm_results_core()`) reads for each sample: the GSC path when
+#' running there, the local mirror's otherwise, and a gzipped copy when only
+#' that exists (see `resolve_maf_path()`). Used by `collate_results_db()` to
+#' record each row's input file and to detect stale rows.
+#'
+#' @param sample_table Metadata rows (one per sample) with the columns
+#' `.ssm_sample_maf_paths()` needs.
+#' @param projection,flavour As for `get_ssm_by_samples()`.
+#'
+#' @return A data frame with `sample_id` and `input_path`.
+#'
+#' @keywords internal
+#' @noRd
+ssm_input_files <- function(sample_table, projection = "grch37", flavour = "clustered"){
+  remote_session = check_host()
+  config = .ssm_maf_path_config(flavour)   # read once, not per sample
+  paths = vapply(seq_len(nrow(sample_table)), function(i){
+    p = tryCatch(.ssm_sample_maf_paths(sample_table[i, , drop = FALSE], projection = projection, flavour = flavour,
+                                       config = config),
+                 error = function(e) NULL)
+    if(is.null(p)) return(NA_character_)
+    resolve_maf_path(if(remote_session) p$local_full_maf_path else p$full_maf_path)
+  }, character(1))
+  data.frame(sample_id = sample_table$sample_id, input_path = paths, stringsAsFactors = FALSE)
+}
+
+# The rows of sample_table whose SLMS-3 MAF (in this projection) exists
+ssm_samples_with_input = function(sample_table, projection = "grch37", flavour = "clustered"){
+  sample_table = as.data.frame(sample_table)
+  paths = ssm_input_files(sample_table, projection = projection, flavour = flavour)$input_path
+  sample_table[!is.na(paths) & file.exists(paths), , drop = FALSE]
 }

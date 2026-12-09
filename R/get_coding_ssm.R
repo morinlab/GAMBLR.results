@@ -36,12 +36,21 @@
 #' which columns to be returned within the MAF. This parameter can either
 #' be a vector of indexes (integer) or a vector of characters (matching
 #' columns in MAF).
+#' @param these_genes Optional gene symbols (Hugo_Symbol as in the MAF): only
+#' their mutations are returned. Applied while the MAF is read, together with
+#' the samples of `these_samples_metadata` (of `this_seq_type`), so other
+#' rows never reach memory (see [GAMBLR.utils::fread_maf]). Default NULL: all
+#' genes.
 #' @param augmented Set to FALSE if you instead want the original MAF from
 #' each sample for multi-sample patients instead of the augmented MAF
 #' @param min_read_support Only returns variants with at least this many
 #' reads in t_alt_count (for cleaning up augmented MAFs)
 #' @param include_silent Logical indicating whether to include
 #' silent mutations in coding regions (i.e. synonymous). Default is TRUE.
+#' @param blacklist_version "2026-11" (default; the current blacklists) or
+#' "2022", to drop the calls the blacklists dropped before the 2026-11
+#' audit, for results consistent with earlier analyses. See
+#' [apply_blacklist_version].
 #' @param verbose Controls the "verboseness" of this function (and
 #' internally called helpers).
 #' @param from_flatfile Deprecated. Ignored
@@ -85,10 +94,12 @@ get_coding_ssm = function(these_samples_metadata = NULL,
                           this_seq_type = "genome",
                           basic_columns = TRUE,
                           maf_cols = NULL,
+                          these_genes = NULL,
                           augmented = TRUE,
                           min_read_support = 3,
                           groups = c("gambl", "icgc_dart"),
                           include_silent = TRUE,
+                          blacklist_version = "2026-11",
                           engine,
                           verbose = FALSE,
                           limit_cohort,
@@ -114,6 +125,7 @@ get_coding_ssm = function(these_samples_metadata = NULL,
   }
   
   #remote_session = check_remote_configuration()
+  blacklist_version = .check_blacklist_version(blacklist_version)
   
   if(!include_silent){
     coding_class = coding_class[coding_class != "Silent"]
@@ -134,7 +146,8 @@ get_coding_ssm = function(these_samples_metadata = NULL,
     full_maf_path =  paste0(check_config_and_value("project_base"), maf_path)
   }
 
-  #read file
+  #read file: the MAF, or its gzipped copy (.maf.gz) if only that exists
+  full_maf_path = resolve_maf_path(full_maf_path)
 
   if(verbose){
     message(paste("reading from:", full_maf_path)) 
@@ -148,14 +161,18 @@ get_coding_ssm = function(these_samples_metadata = NULL,
   }
 
 
+  # rows to keep while reading: these_genes, and the metadata's samples of this seq_type (NULL: no filter)
+  read_samples = if(is.null(these_samples_metadata)) NULL else
+    unique(as.character(these_samples_metadata$sample_id[these_samples_metadata$seq_type == this_seq_type]))
   if(basic_columns){
     #subset to basic columns during read to save time and memory with lazy loading (in theory)
     select_cols = c(1:45)
-    muts = suppressMessages(fread_maf(full_maf_path,select_cols=select_cols)) %>%
+    muts = suppressMessages(fread_maf(full_maf_path, select_cols = select_cols,
+                                      genes = these_genes, sample_ids = read_samples)) %>%
         dplyr::filter(Variant_Classification %in% coding_class) %>%
         as.data.frame()
   }else{
-    muts = suppressMessages(fread_maf(full_maf_path)) %>%
+    muts = suppressMessages(fread_maf(full_maf_path, genes = these_genes, sample_ids = read_samples)) %>%
         dplyr::filter(Variant_Classification %in% coding_class) %>%
         as.data.frame()
   }
@@ -181,6 +198,14 @@ get_coding_ssm = function(these_samples_metadata = NULL,
       }
     }
 
+  if(blacklist_version != "2026-11"){
+    bl_meta = if(is.null(these_samples_metadata)) get_gambl_metadata() else these_samples_metadata
+    muts = apply_blacklist_version(muts,
+                                   dplyr::filter(bl_meta, seq_type == this_seq_type),
+                                   projection = projection,
+                                   blacklist_version = blacklist_version)
+  }
+
   #subset maf to a specific set of columns (defined in maf_cols)
   if(!is.null(maf_cols) && !basic_columns){
     muts = dplyr::select(muts, all_of(maf_cols))
@@ -198,6 +223,7 @@ get_coding_ssm = function(these_samples_metadata = NULL,
 
     #get replacements using get_ssm_by_samples
     fu_muts = get_ssm_by_samples(these_sample_ids = force_unmatched_samples)
+    if(!is.null(these_genes)) fu_muts = dplyr::filter(fu_muts, Hugo_Symbol %in% these_genes)
     muts = bind_rows(muts, fu_muts)
   }
   

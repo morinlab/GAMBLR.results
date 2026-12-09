@@ -9,6 +9,7 @@ get_all_coding_ssm(
   include_silent = FALSE,
   apply_curated_blacklist = TRUE,
   with_metadata = FALSE,
+  coding_in_either_build = FALSE,
   ...
 )
 }
@@ -27,7 +28,24 @@ with an \code{ssm_available} column (and \code{all_available}) saying which samp
 have SSM data, so samples without mutations can be told from samples
 without data. See \link{annotate_data_availability}. Default FALSE.}
 
-\item{...}{Additional arguments passed to get_coding_ssm}
+\item{coding_in_either_build}{Set to TRUE to also return mutations that
+the other genome build's annotation calls coding but this build's doesn't
+(default FALSE). Every GAMBL call exists in both builds, but each build
+annotates it on its own transcripts, so a coding change in one build can be
+"Intron" or "RNA" in the other: in grch37, MAP3K14's coding changes fall on
+a non-coding transcript, and in hg38, CSNK2B's Q201* is intronic in a
+read-through transcript. The other build's coding MAF is read for the same
+samples, its mutations missing from this build's are lifted over
+(\link[GAMBLR.utils:liftover]{GAMBLR.utils::liftover}) and added, keeping the other build's annotation.
+A \code{coding_in_build} column says which build's annotation calls each row
+coding. Use it where position matters more than annotation, e.g. for
+\link[GAMBLR.utils:run_dndscv]{GAMBLR.utils::run_dndscv}, which annotates mutations itself. Mutations
+that don't lift over are left out.}
+
+\item{...}{Additional arguments passed to get_coding_ssm, e.g.
+\code{these_genes} to read only those genes' mutations (filtered while each
+MAF is read, so the whole MAF is never in memory), \code{augmented},
+\code{min_read_support} or \code{blacklist_version}.}
 }
 \value{
 A data frame containing all the MAF data columns (one row per
@@ -48,7 +66,10 @@ maf_all_seqtype = get_all_coding_ssm(my_meta)
 table(maf_all_seqtype$maf_seq_type)
 
 # most common mutations by gene and Variant_Classification
-dplyr::group_by(maf_all_seqtype,Hugo_Symbol,Variant_Classification) \%>\% 
-  dplyr::count() \%>\% 
+dplyr::group_by(maf_all_seqtype,Hugo_Symbol,Variant_Classification) \%>\%
+  dplyr::count() \%>\%
   dplyr::arrange(desc(n))
+
+# only some genes, read without holding the whole MAF in memory
+maf_some_genes = get_all_coding_ssm(my_meta, these_genes = c("MYD88", "CD79B", "EZH2"))
 }

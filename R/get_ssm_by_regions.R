@@ -12,8 +12,12 @@
 #' @param regions_bed Better yet, provide a bed file with the coordinates you want to retrieve.
 #' @param these_samples_metadata Optional metadata table.
 #'  If provided, it will return SSM calls for the only the samples in the metadata table.
-#'  Otherwise it will use all samples from `get_gambl_metadata()` of the appropriate seq_types.
-#' @param maf_data Use an already loaded MAF data frame.
+#'  Otherwise, when `maf_data` is given, every sample in `maf_data` is used (no GAMBL
+#'  metadata or exclusion list is consulted, so `maf_data` can come from any source);
+#'  without `maf_data`, it will use all samples from `get_gambl_metadata()` of the appropriate seq_types.
+#' @param maf_data Use an already loaded MAF data frame, e.g. from a non-GAMBL source.
+#'  Only rows inside the requested regions are returned; without `these_samples_metadata`,
+#'  all of its samples are kept.
 #'  If you would like all columns of this input maf returned,
 #'  set `streamlined = FALSE` and `basic_columns = FALSE`.
 #'  Otherwise the first 45 columns will be returned.
@@ -35,7 +39,13 @@
 #'  Provide to `maf_data` the results of `get_ssm_by_samples` if those are needed.
 #' @param projection Obtain variants projected to this reference, one of grch37 (default) or hg38.
 #' @param min_read_support Only returns variants with at least this many reads in t_alt_count
-#'  (for cleaning up augmented MAFs). Default: 3.
+#'  (for cleaning up augmented MAFs). Default: 3. For `maf_data`, rows without a numeric
+#'  t_alt_count (missing column, NA, or a placeholder such as "." in some published MAFs) are
+#'  kept unfiltered, with a message; 0 or less applies no filter.
+#' @param blacklist_version "2026-11" (default; the current blacklists) or
+#' "2022", to drop the calls the blacklists dropped before the 2026-11
+#' audit, for results consistent with earlier analyses. See
+#' [apply_blacklist_version]. Not applied to `maf_data`.
 #' @param apply_curated_blacklist Filter variants that appear in the curated blacklist as specified under config::get("resources")$curated_blacklist. Default: TRUE. 
 #' @param verbose Boolean parameter set to FALSE per default.
 #' @param this_seq_type Deprecated. Inferred from these_samples_metadata.
@@ -88,6 +98,7 @@ get_ssm_by_regions = function(regions_list,
                               augmented = TRUE,
                               projection = "grch37",
                               min_read_support = 3,
+                              blacklist_version = "2026-11",
                               apply_curated_blacklist = TRUE, 
                               verbose = FALSE,
                               these_sample_ids,
@@ -110,6 +121,10 @@ get_ssm_by_regions = function(regions_list,
   if(!projection %in% c("grch37", "hg38")){
     stop("projection must be either grch37 or hg38")
   }
+  blacklist_version = .check_blacklist_version(blacklist_version)
+  if(blacklist_version != "2026-11" && (!missing(maf_data) || tool_name != "slms_3")){
+    message("blacklist_version is only applied to slms_3 calls read from the GAMBL results files; ignored here")
+  }
   if(length(tool_name) != 1){
     stop("tool_name can only be a single value, either slms_3 or strelka2")
   }else if(!tool_name %in% c("slms_3", "strelka2")){
@@ -118,8 +133,15 @@ get_ssm_by_regions = function(regions_list,
 
   # Also done in get_ssm_by_region, but this allows passing a df
   # for these_sample_metadata and avoidng a bunch of output messages
-  to_exclude = get_excluded_samples(tool_name)
-  if(missing(these_samples_metadata)){
+  use_all_maf_samples = !missing(maf_data) &&
+    (missing(these_samples_metadata) || is.null(these_samples_metadata))
+  # GAMBL's exclusion list applies to GAMBL's results files, not to maf_data
+  to_exclude = if(missing(maf_data)) get_excluded_samples(tool_name) else character(0)
+  if(use_all_maf_samples){
+    # maf_data without these_samples_metadata: every sample in maf_data, with
+    # no GAMBL metadata or exclusion list (maf_data needn't come from GAMBL)
+    these_samples_metadata = NULL
+  }else if(missing(these_samples_metadata)){
     # kept for legacy, assumes user provided these_sample_ids
     message("CAUTION! these_samples_metadata was not provided. Using all of get_gambl_metadata().")
     these_samples_metadata = get_gambl_metadata() %>%
@@ -160,6 +182,14 @@ get_ssm_by_regions = function(regions_list,
   }else{
     stop("You must supply either a regions_list vector or regions_bed object")
   }
+  # an empty or malformed region list must stop: otherwise the query isn't
+  # restricted (an empty tabix -R list returns every mutation of the samples)
+  .check_query_regions(regions)
+  # the merged MAFs name chromosomes as in their build (grch37 "3", hg38 "chr3"),
+  # and tabix silently returns nothing for the other style; queries are made in
+  # the projection's style, but the caller's region strings stay the labels
+  region_labels = regions
+  regions = .match_chr_prefix(regions, projection)
   if(verbose){
     print(regions)
   }
@@ -224,7 +254,9 @@ get_ssm_by_regions = function(regions_list,
 
     # Parse "chr:start-end" -> chrom/start/end once; reused below both for the
     # -R regions file and (if streamlined) for the region-label join.
-    regions_split = strsplit(regions, ":")
+    # Drop thousands separators ("chr18:60,796,500-60,988,073"), as
+    # get_ssm_by_region() does; region labels keep the caller's spelling
+    regions_split = strsplit(gsub(",", "", regions), ":")
     pos_split = strsplit(vapply(regions_split, `[`, character(1), 2), "-")
     regions_parsed = data.frame(
       chrom = vapply(regions_split, `[`, character(1), 1),
@@ -237,8 +269,14 @@ get_ssm_by_regions = function(regions_list,
     # inclusive) for non-.bed files -- NOT "chr:start-end" per line (confirmed
     # empirically: colon-dash format silently matches zero rows, since with no
     # tabs present each line is read as a single literal chromosome name).
+    # tabix -R also requires the regions sorted by position within each
+    # chromosome: given an unsorted file it prints "regions are not sorted",
+    # reads nothing, and the pull silently came back empty (e.g. the aSHM
+    # region table, whose rows aren't in position order). Only the file is
+    # sorted; regions_parsed keeps the caller's order for the label join.
     regions_file = tempfile(fileext = ".txt")
-    write.table(regions_parsed, regions_file, sep = "\t", quote = FALSE,
+    write.table(regions_parsed[order(regions_parsed$chrom, regions_parsed$start, regions_parsed$end), ],
+               regions_file, sep = "\t", quote = FALSE,
                row.names = FALSE, col.names = FALSE)
     on.exit(unlink(regions_file), add = TRUE)
 
@@ -268,7 +306,15 @@ get_ssm_by_regions = function(regions_list,
       tabix_command = paste(tabix_bin, "-R", regions_file, full_maf_path_comp,
                             "| cut -f", paste(maf_indexes, collapse = ","))
       if(verbose) print(tabix_command)
-      muts = system(tabix_command, intern = TRUE)
+      # pipefail, so a tabix failure (e.g. an unreadable regions file or a
+      # bad index) stops here instead of being masked by cut's exit status
+      # and read as "no mutations in these regions"
+      muts = suppressWarnings(system(paste("bash -o pipefail -c", shQuote(tabix_command)), intern = TRUE))
+      tabix_status = attr(muts, "status")
+      if(!is.null(tabix_status) && tabix_status != 0){
+        stop("tabix failed (exit status ", tabix_status, ") reading ", full_maf_path_comp,
+             " for ", nrow(regions_parsed), " region(s); its error message is printed above.")
+      }
 
       if(length(muts) == 0){
         maf_types_sep = str_split(maf_column_types, pattern = "")[[1]] %>%
@@ -296,6 +342,11 @@ get_ssm_by_regions = function(regions_list,
       # indistinguishable once merged.
       seq_type_muts_region[[a_seq_type]] = dplyr::mutate(seq_type_muts_region[[a_seq_type]],
                                                          maf_seq_type = a_seq_type)
+      seq_type_muts_region[[a_seq_type]] = apply_blacklist_version(
+        seq_type_muts_region[[a_seq_type]],
+        dplyr::filter(these_samples_metadata, seq_type == a_seq_type),
+        projection = projection,
+        blacklist_version = blacklist_version)
     }
     muts_all = do.call("rbind", seq_type_muts_region)
 
@@ -315,7 +366,7 @@ get_ssm_by_regions = function(regions_list,
       # rows tabix already matched to the requested regions. Reuses the
       # chrom/start/end already parsed above for the -R regions file.
       regions_df = regions_parsed
-      regions_df$name = if(use_name_column) regions_bed[["name"]] else regions
+      regions_df$name = if(use_name_column) regions_bed[["name"]] else region_labels
       region_mafs = GAMBLR.helpers::cool_overlaps(
         muts_all, regions_df,
         columns2 = c("chrom", "start", "end")
@@ -341,9 +392,12 @@ get_ssm_by_regions = function(regions_list,
         augmented = augmented,
         projection = genome_build,
         min_read_support = min_read_support,
+        blacklist_version = blacklist_version,
         verbose = verbose
         )})
     }else{
+      # read support filtered once here (one message, not one per region)
+      maf_data = .filter_read_support(maf_data, min_read_support)
       region_mafs = lapply(regions, function(x){get_ssm_by_region(
         region = x,
         these_samples_metadata = these_samples_metadata,
@@ -353,13 +407,13 @@ get_ssm_by_regions = function(regions_list,
         tool_name = tool_name,
         augmented = augmented,
         projection = genome_build,
-        min_read_support = min_read_support,
+        min_read_support = 0,
         verbose = verbose
         )})
     }
 
     if(!use_name_column){
-      names(region_mafs) <- regions
+      names(region_mafs) <- region_labels
     }else{
       names(region_mafs) <- regions_bed[["name"]]
     }
@@ -387,4 +441,35 @@ get_ssm_by_regions = function(regions_list,
       return(region_mafs)
     }
   }
+}
+
+# Give chromosome names (alone or at the start of "chr:start-end" strings) the
+# style of this projection's merged MAFs: no prefix for grch37, "chr" for hg38.
+.match_chr_prefix = function(x, projection){
+  x = sub("^chr", "", as.character(x), ignore.case = TRUE)
+  if(projection == "hg38") paste0("chr", x) else x
+}
+
+# Regions for an SSM query, as "chr:start-end": stop unless there is at least
+# one and each has a chromosome and finite start <= end. A query with no
+# regions, or a region without coordinates, isn't restricted to anything
+# (tabix returns the whole file, or a whole chromosome), so it is never run.
+.check_query_regions = function(regions){
+  if(length(regions) == 0){
+    stop("no regions given (regions_bed or regions_list is empty); not querying, since an ",
+         "unrestricted query would return every mutation of the samples", call. = FALSE)
+  }
+  regions = gsub(",", "", as.character(regions))
+  parts = strsplit(regions, ":", fixed = TRUE)
+  chrom = vapply(parts, function(x) if(length(x) >= 1) x[1] else NA_character_, "")
+  range = vapply(parts, function(x) if(length(x) == 2) x[2] else NA_character_, "")
+  start = suppressWarnings(as.numeric(sub("-.*$", "", range)))
+  end = suppressWarnings(as.numeric(sub("^[^-]*-", "", range)))
+  bad = is.na(chrom) | chrom == "" | is.na(range) | !grepl("-", range) |
+    !is.finite(start) | !is.finite(end) | end < start
+  if(any(bad)){
+    stop(sum(bad), " region(s) aren't of the form chr:start-end with start <= end, e.g. '",
+         regions[which(bad)[1]], "'; not querying", call. = FALSE)
+  }
+  invisible(TRUE)
 }

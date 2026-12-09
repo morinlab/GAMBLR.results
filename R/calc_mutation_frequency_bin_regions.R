@@ -111,11 +111,23 @@ calc_mutation_frequency_bin_regions <- function(
     these_sample_ids <- these_samples_metadata$sample_id
   }
   
+  # Fetch the mutations for all regions at once (one tabix query per seq_type)
+  # rather than letting each region below query the merged MAFs separately
+  these_samples_metadata = dplyr::filter(these_samples_metadata, seq_type %in% c("genome", "capture"))
+  regions_maf = get_ssm_by_regions(
+    regions_list = unname(regions),
+    these_samples_metadata = these_samples_metadata,
+    projection = projection,
+    streamlined = FALSE,
+    apply_curated_blacklist = FALSE
+  )
+
   # Obtain sliding window mutation frequencies for all regions
   dfs <- lapply(names(regions), function(x) {
     df <- calc_mutation_frequency_bin_region(
       region = regions[x],
       these_samples_metadata = these_samples_metadata,
+      maf_data = regions_maf,
       projection = projection,
       drop_unmutated = drop_unmutated,
       slide_by = slide_by,

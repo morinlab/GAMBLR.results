@@ -12,6 +12,7 @@
 #' @param pass_filters If set to TRUE, only return SVs that are annotated with PASS in the FILTER column. Set to FALSE to keep all variants, regardless if they PASS the filters. Default is TRUE.
 #' @param projection The projection of returned calls. Default is grch37.
 #' @param verbose Set to FALSE to prevent the path of the requested bedpe file to be printed.
+#' @param num_cores Maximum number of parallel workers used to read the bedpe files (default: `num_cores` in the GAMBLR config, else 8). Set to 1 to read sequentially.
 #'
 #' @return A data frame containing the Manta outputs from all sample_id in these_samples_metadata in a bedpe-like format with additional columns extracted from the VCF column.
 #'
@@ -34,7 +35,8 @@ get_manta_sv_by_samples = function(these_samples_metadata,
                                    min_score = 40,
                                    pass_filters = TRUE,
                                    projection = "grch37",
-                                   verbose = TRUE){
+                                   verbose = TRUE,
+                                   num_cores = NULL){
 
   #check remote configuration
   remote_session = check_remote_configuration(auto_connect = TRUE)
@@ -42,20 +44,44 @@ get_manta_sv_by_samples = function(these_samples_metadata,
   #get sample IDs from metadata.
   samples = pull(these_samples_metadata, sample_id)
 
-  #create an empty list.
-  all_bedpe = list()
+  #resolve each sample's bedpe path here (this is also where any ssh fetching
+  #happens); only the reading and parsing is done by parallel workers
+  tasks = list()
+  for(this_sample_id in samples){
+    this_row = dplyr::filter(these_samples_metadata, sample_id == this_sample_id)
+    file_info = .manta_bedpe_path(this_row, remote_session)
+    if(verbose){
+      message(paste0("Reading ", this_sample_id, " from: ", file_info$bedpe_path))
+    }
+    if(!file.exists(file_info$bedpe_path)){
+      message("DID NOT FIND THE FILE AT THE EXPECTED PATH!!!")
+      message(paste0("Skipping ", this_sample_id, " from: ", file_info$bedpe_path))
+      next
+    }
+    tasks[[this_sample_id]] = list(
+      path = file_info$bedpe_path,
+      need_lift = .manta_need_lift(file_info$genome_build, projection),
+      tumour_sample_id = this_sample_id,
+      normal_sample_id = file_info$normal_sample_id,
+      pair_status = file_info$pairing_status,
+      min_vaf = min_vaf,
+      min_score = min_score,
+      pass_filters = pass_filters
+    )
+  }
 
-  #wrap get_manta_sv_by_sample. Sequential (not parallel) to avoid
-  #wasteful memory duplication from forking across mclapply workers.
-  all_bedpe = lapply(samples, function(x){get_manta_sv_by_sample(this_sample_id = x,
-                                                                 these_samples_metadata = these_samples_metadata,
-                                                                 force_lift = FALSE, #the wrapper function performs liftover on all samples that need it.
-                                                                 return_anyway = TRUE, #make sure unlifted calls, with the extra column (need_lift) are returned.
-                                                                 min_vaf = min_vaf,
-                                                                 min_score = min_score,
-                                                                 pass_filters = pass_filters,
-                                                                 projection = projection,
-                                                                 verbose = verbose)})
+  all_bedpe = .parallel_lapply(tasks, .read_manta_bedpe, num_cores = num_cores, spread = TRUE)
+
+  failed = vapply(all_bedpe, function(x){inherits(x, "error")}, logical(1))
+  if(any(failed)){
+    stop(paste0("Failed to read the Manta calls for ", names(all_bedpe)[failed][1], ": ",
+                conditionMessage(all_bedpe[failed][[1]])))
+  }
+  for(this_sample_id in names(all_bedpe)[vapply(all_bedpe, is.null, logical(1))]){
+    message(paste0("WARNING! No SV calls found in flat-file for: ", this_sample_id))
+  }
+  all_bedpe = lapply(all_bedpe[!vapply(all_bedpe, is.null, logical(1))],
+                     create_genomic_data, projection)
 
   #un-nest list into long format.
   merged_bedpe = bind_rows(all_bedpe)

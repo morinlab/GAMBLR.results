@@ -49,6 +49,10 @@
 #' dplyr::filter on Variant_Classification is always applied afterwards to
 #' guarantee correctness. Default NULL returns all variant classifications
 #' (original behaviour, and no ssh optimization is attempted).
+#' @param blacklist_version "2026-11" (default; the current blacklists) or
+#' "2022", to drop the calls the blacklists dropped before the 2026-11
+#' audit, for results consistent with earlier analyses. See
+#' [apply_blacklist_version].
 #' @param verbose Enable for debugging/noisier output.
 #' @param this_seq_type Deprecated. Inferred from these_samples_metadata
 #'
@@ -93,11 +97,13 @@ get_ssm_by_sample = function(these_samples_metadata,
                              basic_columns = TRUE,
                              maf_cols = NULL,
                              variant_classification_filter = NULL,
+                             blacklist_version = "2026-11",
                              verbose = FALSE,
                              this_sample_id,
                              this_seq_type
                              ){
   remote_session = check_host() #determine if GAMBLR is running remotely
+  blacklist_version = .check_blacklist_version(blacklist_version)
 
   if(missing(this_sample_id) & missing(these_samples_metadata)){
     stop("Must provide a single row of metadata or multi-row metadata together with a single sample_id.")
@@ -124,86 +130,26 @@ get_ssm_by_sample = function(these_samples_metadata,
       }
   }}
   
-  seq_type = pull(these_samples_metadata,seq_type)
-
-  sample_id = pull(these_samples_metadata,sample_id)
-  tumour_sample_id = sample_id
-  unix_group = pull(these_samples_metadata, unix_group)
-  genome_build = pull(these_samples_metadata, genome_build)
-  target_builds = projection
-  pair_status = pull(these_samples_metadata, pairing_status)
   if(verbose){
-    print(paste("group:", unix_group, "genome:", genome_build))
+    print(paste("group:", pull(these_samples_metadata, unix_group),
+                "genome:", pull(these_samples_metadata, genome_build)))
   }
-  # Get unmatched normal if necessary. This is done using the unmatched normals that were added to the GAMBLR config.
-  # That will need to be kept up to date if/when any new references are added.
-  if(pair_status == "unmatched"){
-    keys = paste0("unmatched_normal_ids$",unix_group,"$",seq_type,"$",genome_build)
-    normal_sample_id = tryCatch(check_config_and_value(keys), error = function(e) NULL)
-    if(length(normal_sample_id) == 0){
-      stop(
-        "No unmatched_normal_ids entry configured for unix_group = '", unix_group,
-        "', seq_type = '", seq_type, "', genome_build = '", genome_build,
-        "' (sample_id = '", sample_id, "'). Add this combination to the ",
-        "unmatched_normal_ids config, or check this sample's metadata for errors."
-      )
-    }
-  }else{
-    normal_sample_id = pull(these_samples_metadata, normal_sample_id)
-  }
-  base_path = ""
   if(flavour == "legacy"){
     warning("Access to the old variant calls is not currently supported in this function")
     warning("Use get_ssm_by_samples to access the legacy flavour")
     # To be fixed maybe if we decide it's needed.
     # Implementation of backwards compatability will be a lot harder because of the old naming scheme.
     return()
-  }else if(flavour == "clustered"){
-    vcf_base_name = "slms-3.final"
-    path_template = check_config_and_value(
-      "results_flatfiles$ssm$template$clustered$deblacklisted",
-      config_name="default"
-      )
-    path_complete = unname(unlist(glue::glue(path_template)))
-    full_maf_path = paste0(
-      check_config_and_value("project_base",
-      config_name="default"),
-      path_complete)
-    local_full_maf_path = paste0(
-      check_config_and_value("project_base"),
-      path_complete)
-    path_template = check_config_and_value(
-        "results_flatfiles$ssm$template$clustered$augmented",
-        config_name="default")
-    path_complete = unname(unlist(glue::glue(path_template)))
-    aug_maf_path = paste0(check_config_and_value("project_base",config_name="default"), path_complete)
-    local_aug_maf_path = paste0(check_config_and_value("project_base"), path_complete)
-
-  }else if(flavour == "sage"){
-    vcf_base_name = "sage.combined"
-    path_template = check_config_and_value(
-      "results_flatfiles$ssm$template$sage$deblacklisted",
-      config_name="default"
-      )
-    path_complete = unname(unlist(glue::glue(path_template)))
-    full_maf_path = paste0(
-      check_config_and_value("project_base",
-      config_name="default"),
-      path_complete)
-    local_full_maf_path = paste0(
-      check_config_and_value("project_base"),
-      path_complete)
-    path_template = check_config_and_value(
-        "results_flatfiles$ssm$template$sage$augmented",
-        config_name="default")
-    path_complete = unname(unlist(glue::glue(path_template)))
-    aug_maf_path = paste0(check_config_and_value("project_base",config_name="default"), path_complete)
-    local_aug_maf_path = paste0(check_config_and_value("project_base"), path_complete)
-
-  }
-  else{
+  }else if(!flavour %in% c("clustered", "sage")){
     warning("Currently the only flavour available to this function is 'clustered'")
   }
+  # the GSC and local-mirror paths of this sample's MAFs (shared with the collate cache's provenance)
+  seq_type = pull(these_samples_metadata, seq_type)
+  maf_paths = .ssm_sample_maf_paths(these_samples_metadata, projection = projection, flavour = flavour)
+  full_maf_path = maf_paths$full_maf_path
+  local_full_maf_path = maf_paths$local_full_maf_path
+  aug_maf_path = maf_paths$aug_maf_path
+  local_aug_maf_path = maf_paths$local_aug_maf_path
 
   #stop()
   # When variant_classification_filter is set, build a grep command that
@@ -214,7 +160,8 @@ get_ssm_by_sample = function(these_samples_metadata,
   # run on a remote host over ssh.
   grep_classification_cmd = function(path, classifications){
     terms = paste(shQuote(classifications, type = "sh"), collapse = " -e ")
-    paste("grep -h -w -F -e Hugo_Symbol -e", terms, shQuote(path, type = "sh"))
+    # a gzipped (.gz) MAF is decompressed into the grep (see resolve_maf_path())
+    maf_stream_cmd(path, paste("grep -h -w -F -e Hugo_Symbol -e", terms))
   }
   sample_ssm_loaded = FALSE
   
@@ -229,7 +176,8 @@ get_ssm_by_sample = function(these_samples_metadata,
     # Always sync all available files regardless of what the user requested
     # so we don't have to check if they exist remotely every time
 
-    if(!file.exists(local_aug_maf_path) & !file.exists(local_full_maf_path)){
+    # a gzipped local copy (.maf.gz) counts as present (see resolve_maf_path())
+    if(!maf_file_exists(local_aug_maf_path) & !maf_file_exists(local_full_maf_path)){
       #assume we need to sync everything that's available remotely
       if(verbose){
         print(paste("Missing both files:",local_aug_maf_path,local_full_maf_path))
@@ -309,7 +257,7 @@ get_ssm_by_sample = function(these_samples_metadata,
 
   }
   if(augmented){
-    if(file.exists(aug_maf_path)){
+    if(maf_file_exists(aug_maf_path)){
       if(verbose){
         print(paste("setting full_maf_path to",aug_maf_path))
       }
@@ -317,13 +265,72 @@ get_ssm_by_sample = function(these_samples_metadata,
     }
   }
   if(!sample_ssm_loaded){
+    # the MAF, or its gzipped copy (.maf.gz) if only that exists locally
+    full_maf_path = resolve_maf_path(full_maf_path)
     # Check if maf exists; if not, return empty data frame
     if(!file.exists(full_maf_path)){
       message(paste("warning: file does not exist, skipping it.", full_maf_path))
       return()
     }
+    sample_ssm = NULL
+  }
+  # Reading (when not already loaded via ssh above), type coercion, filtering
+  # and column selection all live in .read_sample_ssm() so that
+  # get_ssm_by_samples() can run exactly the same code in lightweight
+  # parallel workers.
+  sample_ssm = .read_sample_ssm(
+    path = full_maf_path,
+    col_types = GAMBLR.utils::maf_column_classes(),
+    variant_classification_filter = variant_classification_filter,
+    min_read_support = min_read_support,
+    basic_columns = basic_columns,
+    maf_cols = maf_cols,
+    sample_ssm = sample_ssm
+  )
+  if(blacklist_version != "2026-11"){
+    sample_ssm = apply_blacklist_version(sample_ssm, these_samples_metadata,
+                                         projection = projection,
+                                         blacklist_version = blacklist_version,
+                                         verbose = verbose)
+  }
+  sample_ssm = mutate(sample_ssm,maf_seq_type = seq_type)
+  sample_ssm = create_maf_data(sample_ssm,projection)
+  return(sample_ssm)
+}
+
+#' Read and tidy a single sample's SSM MAF.
+#' Must stay self-contained (base R, data.table, dplyr only) so it can run in bare parallel workers.
+#'
+#' @param path Path to the MAF. Ignored if `sample_ssm` is provided.
+#' @param col_types Named vector of canonical MAF column classes
+#' (`GAMBLR.utils::maf_column_classes()`).
+#' @param variant_classification_filter,min_read_support,basic_columns,maf_cols
+#' See [get_ssm_by_sample].
+#' @param sample_ssm Optional, already-loaded MAF to tidy instead of reading
+#' `path` (used when the MAF was grep-filtered on a remote host).
+#' @return A data.table (not yet wrapped with create_maf_data()).
+#' @noRd
+.read_sample_ssm = function(path,
+                            col_types,
+                            variant_classification_filter = NULL,
+                            min_read_support = 3,
+                            basic_columns = TRUE,
+                            maf_cols = NULL,
+                            sample_ssm = NULL){
+  # When basic_columns is set, only parse the first 45 columns rather than
+  # parsing every column and discarding most of them afterwards.
+  select_cols = if(basic_columns) 1:45 else NULL
+  if(is.null(sample_ssm)){
     if(!is.null(variant_classification_filter)){
-      sample_ssm = fread(cmd = grep_classification_cmd(full_maf_path, variant_classification_filter))
+      # grep cheaply drops lines that can't match before the file is parsed.
+      # grep matches whole words anywhere on the line, so this is a fast
+      # superset; the exact dplyr::filter below guarantees correctness.
+      terms = paste(shQuote(variant_classification_filter, type = "sh"), collapse = " -e ")
+      grep_cmd = paste("grep -h -w -F -e Hugo_Symbol -e", terms)
+      # a gzipped MAF (see resolve_maf_path()) is decompressed into the grep, as maf_stream_cmd() does
+      cmd = if(grepl("\\.gz$", path)) paste("gzip -dc", shQuote(path, type = "sh"), "|", grep_cmd)
+            else paste(grep_cmd, shQuote(path, type = "sh"))
+      sample_ssm = data.table::fread(cmd = cmd, select = select_cols)
     }else{
       # fread_maf() applies a rigid, hand-maintained colClasses spec via
       # readr that doesn't necessarily match every flavour's actual column
@@ -331,7 +338,7 @@ get_ssm_by_sample = function(these_samples_metadata,
       # silently drop every row. We already have the header in the file
       # itself, so just let fread infer types directly - consistent with
       # the grep-filtered path above.
-      sample_ssm = fread(full_maf_path)
+      sample_ssm = data.table::fread(path, select = select_cols)
     }
   }
   # fread() infers column types per-file; for sparsely-populated columns
@@ -343,7 +350,6 @@ get_ssm_by_sample = function(these_samples_metadata,
   # the lenient read, rather than constraining the read itself -- this can
   # only turn a genuinely non-conforming value into NA, it never drops rows
   # the way applying colClasses at read time did.
-  col_types = GAMBLR.utils::maf_column_classes()
   for(col in intersect(names(col_types), names(sample_ssm))){
     target = col_types[[col]]
     sample_ssm[[col]] = suppressWarnings(switch(target,
@@ -363,20 +369,17 @@ get_ssm_by_sample = function(these_samples_metadata,
     # drop poorly supported reads, but never drop a row just because
     # t_alt_count itself is missing (e.g. some flavours/deblacklisted
     # MAFs don't populate read-depth columns at all)
-      sample_ssm = dplyr::filter(sample_ssm, t_alt_count >= min_read_support | is.na(t_alt_count))
+    sample_ssm = dplyr::filter(sample_ssm, t_alt_count >= min_read_support | is.na(t_alt_count))
   }
 
-
-  #subset maf to only include first 43 columns (default)
+  #subset maf to only include first 45 columns (default)
   if(basic_columns){
     sample_ssm = dplyr::select(sample_ssm, c(1:45))
   }
 
   #subset maf to a specific set of columns (defined in maf_cols)
   if(!is.null(maf_cols) && !basic_columns){
-    sample_ssm = dplyr::select(sample_ssm, all_of(maf_cols))
+    sample_ssm = dplyr::select(sample_ssm, dplyr::all_of(maf_cols))
   }
-  sample_ssm = mutate(sample_ssm,maf_seq_type = seq_type)
-  sample_ssm = create_maf_data(sample_ssm,projection)
-  return(sample_ssm)
+  sample_ssm
 }

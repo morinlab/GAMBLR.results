@@ -16,11 +16,13 @@ get_ssm_by_samples(
   variant_classification_filter = NULL,
   subset_from_merge = FALSE,
   augmented = TRUE,
+  blacklist_version = "2026-11",
   apply_curated_blacklist = TRUE,
   engine = "fread_maf",
   these_sample_ids,
   this_seq_type,
-  with_metadata = FALSE
+  with_metadata = FALSE,
+  num_cores = NULL
 )
 }
 \arguments{
@@ -37,6 +39,9 @@ If provided, it will return SSM calls for the samples in the metadata table.}
 for "clustered" -- "sage" only has individual per-sample files (see
 \link{get_ssm_by_sample}), so \code{subset_from_merge} must be left
 FALSE (the default) when using it.}
+
+\item{these_genes}{Optional vector of gene symbols. If provided, only
+variants whose Hugo_Symbol is in it are returned.}
 
 \item{min_read_support}{Only returns variants with at least this
 many reads in t_alt_count (for cleaning up augmented MAFs).}
@@ -67,6 +72,11 @@ the specified this_seq_type.}
 \item{augmented}{default: TRUE. Set to FALSE if you instead want
 the original MAF from each sample for multi-sample patients instead.}
 
+\item{blacklist_version}{"2026-11" (default; the current blacklists) or
+"2022", to drop the calls the blacklists dropped before the 2026-11
+audit, for results consistent with earlier analyses. See
+\link{apply_blacklist_version}.}
+
 \item{apply_curated_blacklist}{Filter variants that appear in the curated blacklist as specified under config::get("resources")$curated_blacklist. Default: TRUE.}
 
 \item{engine}{Specify one of readr or fread_maf (default) to
@@ -82,6 +92,9 @@ You may have better performance with one or the other.}
 with an \code{ssm_available} column (and \code{all_available}) saying which samples
 have SSM data, so samples without mutations can be told from samples
 without data. See \link{annotate_data_availability}. Default FALSE.}
+
+\item{num_cores}{Maximum number of parallel workers used to read per-sample
+MAFs (default: \code{num_cores} in the GAMBLR config, else 8). Set to 1 to read sequentially.}
 }
 \value{
 A data frame in MAF format.
@@ -94,6 +107,9 @@ The user can specify a metadata table (\code{these_samples_metadata}), subset to
 In most situations, this should never need to be run with subset_from_merge = TRUE, which is very inefficient.
 This function does not scale well to many samples. In most cases, users will actually need either \link{get_coding_ssm} or \link{get_ssm_by_region}.
 See \link{get_ssm_by_sample} for more information.
+
+When \code{subset_from_merge = FALSE}, per-sample MAFs are read in parallel by
+lightweight worker processes (see \code{num_cores}).
 Is this function not what you are looking for? Try one of the
 related functions; \link{get_coding_ssm},
 \link{get_ssm_by_regions}
