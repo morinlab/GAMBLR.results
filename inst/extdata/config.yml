@@ -57,6 +57,12 @@ default:
     results_versioned:
         lymphgen_template:
                 default: "versioned_results/LymphGen/GAMBL_all_the_things.lymphgen_calls.{flavour}.tsv"
+        dlbclass_template:
+                # DLBClass runs on GAMBL tumours (collate_dlbclass()); flavours {with,no}_cnv.{with,no}_sv
+                # GAMBLR.predict route (gambl src/R/run_dlbclass_versioned.R)
+                gamblr_predict: "versioned_results/DLBclass-GAMBLR/GAMBL_all_the_things.dlbclass_calls.{flavour}.tsv"
+                # LCR-modules DLBclass module (Snakemake), GAMBL-wide run
+                lcr_modules: "versioned_results/DLBclass/gambl-all.dlbclass_calls.{flavour}.tsv"
         oncodriveclustl:
                 clusters: "versioned_results/oncodriveclustl-0.0_{abase}_clusters_results.tsv"
                 elements: "versioned_results/oncodriveclustl-0.0_{abase}_elements_results.tsv"
