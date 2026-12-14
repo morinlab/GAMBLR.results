@@ -21,7 +21,8 @@ get_cn_segments(
   overlap_action = "warn",
   region = NULL,
   baseline_method = "mode",
-  with_metadata = FALSE
+  with_metadata = FALSE,
+  keep_dummy_segments = FALSE
 )
 }
 \arguments{
@@ -177,9 +178,26 @@ With a \code{source_rule} other than "cnv_master", \code{cn_pipeline} is each
 sample's chosen pipeline (and \code{cn_qc_score} its score, when known).
 Default FALSE.}
 
+\item{keep_dummy_segments}{Return the pipeline's placeholder (dummy)
+segments as well, keeping the \code{dummy_segment} column. Default FALSE, which
+is what nearly every caller wants: dummies are not observations, they are
+neutral (\code{log.ratio} 0, \code{CN} 2) arm-bounded filler written by
+lcr-scripts/fill_segments so that a sample's segments tile the genome, and
+they outnumber the real segments in some merges. Set TRUE only for tools
+that require gap-free per-sample coverage. GISTIC2 is the motivating case:
+it drops any marker that is NA in any sample
+(\code{clean_gistic_input.m}), so without the dummies 44 percent of the marker
+grid built from 518 FL genomes was discarded before the analysis began,
+against 0.1 percent with them. Selection and QC never see dummies, whatever
+this is set to: the pipeline-preference rules and the baseline cache strip
+them first, since neutral filler would otherwise drag a sample's baseline
+toward 2 and flatter its QC. Not every merge carries the column (the purecn
+ones do not), so check the returned data rather than assuming coverage.}
+
 \item{fill_missing_with}{Deprecated.
 This argument is no longer available as we are updating how GAMBL reports CN and log.ratio values.
-For simplicity, dummy segments (if detected) are now dropped.}
+For simplicity, dummy segments (if detected) are now dropped unless
+\code{keep_dummy_segments = TRUE}.}
 
 \item{adjust_for_ploidy}{Deprecated.
 This argument is no longer available as we are updating how GAMBL reports CN and log.ratio values.}
