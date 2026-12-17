@@ -19,7 +19,7 @@
 #' 
 #' @return A list containing a counts matrix and the associated metadata for DESeq2
 #'
-#' @import dplyr readr tidyr org.Hs.eg.db
+#' @import dplyr readr tidyr
 #' @export
 #'
 #' @examples
@@ -193,10 +193,10 @@ get_raw_expression_counts = function(these_samples_metadata,
   
   if(map_to_symbol){
     ensembl_id_clean = gsub("\\..+","",rownames(expression_wide))
-    gene_symbol = mapIds(org.Hs.eg.db,
-                         keys=ensembl_id_clean,
-                         keytype="ENSEMBL",
-                         column="SYMBOL")
+    gene_symbol = AnnotationDbi::mapIds(org.Hs.eg.db::org.Hs.eg.db,
+                                        keys=ensembl_id_clean,
+                                        keytype="ENSEMBL",
+                                        column="SYMBOL")
     mapped = data.frame(original_id=rownames(expression_wide),
                         clean_id=names(gene_symbol),
                         symbol=unname(gene_symbol))
