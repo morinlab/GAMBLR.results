@@ -25,7 +25,6 @@ License: MIT + file LICENSE
 Depends:
     R (>= 4.1)
 Imports:
-    AnnotationDbi,
     BSgenome,
     circlize,
     ComplexHeatmap,
@@ -45,7 +44,6 @@ Imports:
     IRanges,
     lubridate,
     magrittr,
-    org.Hs.eg.db,
     purrr,
     readr,
     Rsamtools,
