@@ -83,6 +83,15 @@ default:
                 grch37: all_the_things/slms_3-1.0_vcf2maf-1.3/level_3/genome--grch37_clean_blacklist.txt
                 hg38: all_the_things/slms_3-1.0_vcf2maf-1.3/level_3/genome--hg38_clean_blacklist.txt
         curated_blacklist: "etc/curated_blacklist/curated_blacklist.{projection}.tsv"
+        # Reference FASTA per genome build, read by GAMBLR.utils::annotate_ssm_context()
+        # when no fastaPath is given. Relative to project_base unless it starts with / or ~.
+        # Either one template carrying {genome_build}, as here, or a value per build:
+        #   genome_fasta:
+        #       grch37: "ref/grch37/genome.fa"
+        #       hg38: "ref/hg38/genome.fa"
+        # The file has to be uncompressed with a .fai beside it; when none is readable the
+        # BSgenome package for the build is used instead.
+        genome_fasta: "ref/lcr-modules-references/genomes/{genome_build}/genome_fasta/genome.fa"
 
     dependencies:
         tabix: "/home/rmorin/miniconda3/bin/tabix"

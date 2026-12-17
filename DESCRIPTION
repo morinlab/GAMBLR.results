@@ -39,7 +39,6 @@ Imports:
     GAMBLR.viz,
     GenomicRanges,
     ggplot2,
-    ggsci,
     glue,
     grid,
     IRanges,
@@ -65,8 +64,7 @@ Remotes:
     morinlab/GAMBLR.data,
     morinlab/GAMBLR.helpers,
     morinlab/GAMBLR.utils,
-    morinlab/GAMBLR.viz,
-    morinlab/ggsci
+    morinlab/GAMBLR.viz
 Encoding: UTF-8
 LazyData: true
 Roxygen: list(markdown = TRUE)

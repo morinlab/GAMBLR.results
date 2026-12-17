@@ -12,7 +12,7 @@
 #' @return A ComplexHeatmap object
 #' @export
 #'
-#' @import dplyr ggsci stringr tidyr ComplexHeatmap grid GAMBLR.helpers circlize
+#' @import dplyr stringr tidyr ComplexHeatmap grid GAMBLR.helpers circlize
 #'
 #' @examples 
 #'\dontrun{
