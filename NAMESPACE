@@ -83,7 +83,6 @@ export(populate_each_tool_result)
 export(pretty_lymphoplot)
 export(tidy_gene_expression)
 export(write_sample_set_hash)
-import(BSgenome)
 import(ComplexHeatmap)
 import(DBI)
 import(GAMBLR.data)
@@ -92,7 +91,6 @@ import(GAMBLR.utils)
 import(GenomicRanges, except = c("start", "end", "merge", "shift", "union", "intersect", "setdiff", "reduce", "trim"))
 import(IRanges, except = c("start", "end", "merge", "shift", "collapse", "union", "slice", "intersect", "setdiff", "desc", "reduce", "trim"))
 import(RSQLite)
-import(Rsamtools)
 import(circlize)
 import(config)
 import(data.table, except = c("last", "first", "between", "transpose"))
@@ -109,13 +107,9 @@ import(stringr)
 import(tibble)
 import(tidyr)
 import(vroom, except = c("col_skip", "fwf_positions", "default_locale", "date_names_lang", "cols_only", "output_column", "col_character", "col_guess", "spec", "as.col_spec", "fwf_cols", "cols", "col_date", "col_datetime", "locale", "col_time", "cols_condense", "col_logical", "col_number", "col_integer", "col_factor", "fwf_widths", "date_names_langs", "problems", "date_names", "col_double", "fwf_empty"))
-importFrom(GAMBLR.helpers,
-  check_config_value,
-  maf_header
-)
-importFrom(GAMBLR.utils,
-  fread_maf,
-  tidy_lymphgen
-)
+importFrom(GAMBLR.helpers,check_config_value)
+importFrom(GAMBLR.helpers,maf_header)
+importFrom(GAMBLR.utils,fread_maf)
+importFrom(GAMBLR.utils,tidy_lymphgen)
 importFrom(magrittr,"%>%")
 importFrom(utils,read.table)

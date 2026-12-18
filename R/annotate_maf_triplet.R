@@ -17,9 +17,12 @@
 #' @param alt Alternative allele
 #' @param genome_build The genome build for the variants you are
 #'      working with (default is to infer it from the MAF)
-#' @param fastaPath Can be a path to a FASTA file on a disk. When on GSC,
-#'      this is first attempted to be inferred from the gambl reference through
-#'      path specified in config. Local files are also accepted as value here.
+#' @param fastaPath Optional path to an uncompressed, `.fai`-indexed FASTA.
+#'      When NULL (the default) the reference is resolved by
+#'      [GAMBLR.utils::get_reference_sequence()]: `options(GAMBLR.genome_fasta)`,
+#'      then the GAMBLR config (`project_base` + `resources$genome_fasta`), then
+#'      the BSgenome package for the build. A path that does not exist produces
+#'      a message and the same resolution, rather than an error.
 #' @param pyrimidine_collapse Estimate mutation_strand and
 #'
 #' @return A data frame with two to three extra columns, in case
@@ -28,7 +31,7 @@
 #'      also will be added to the those extra columns which shows the mutation
 #'      (mutation)
 #'
-#' @import Rsamtools dplyr BSgenome
+#' @import dplyr
 #' @export
 #'
 #' @examples
@@ -49,58 +52,16 @@ annotate_maf_triplet <- function(maf,
                                  ref,
                                  alt,
                                  genome_build,
-                                 fastaPath,
+                                 fastaPath = NULL,
                                  pyrimidine_collapse = FALSE) {
-  genome <- ""
-  bsgenome_loaded <- FALSE
-
-  # If there is no fastaPath, it will read it from config key
-
-  # Based on the genome_build the fasta file which will be loaded is different
-  if (missing(fastaPath)) {
-    if ("maf_data" %in% class(maf)) {
-      genome_build <- get_genome_build(maf)
-    }
-    if (missing(genome_build)) {
-      stop("no genome_build information provided or present in maf")
-    }
-    base <- check_config_and_value("repo_base")
-    fastaPath <- paste0(
-      base,
-      "ref/lcr-modules-references-STABLE/genomes/",
-      genome_build,
-      "/genome_fasta/genome.fa"
-    )
-    if (!file.exists(fastaPath)) {
-        #try another location. These should really move into the config.
-        fastaPath = paste0(base,genome_build,".fa")
-    }
-    if (!file.exists(fastaPath)) {
-      # try BSgenome
-      installed <- installed.genomes()
-      if (genome_build == "hg38") {
-        bsgenome_name <- "BSgenome.Hsapiens.UCSC.hg38"
-      } else if (genome_build == "grch37") {
-        bsgenome_name <- "BSgenome.Hsapiens.UCSC.hg19"
-      } else {
-        stop(paste("unsupported genome:", genome_build))
-      }
-      if (bsgenome_name %in% installed) {
-        genome <- getBSgenome(bsgenome_name)
-        bsgenome_loaded <- TRUE
-      } else {
-        print(installed)
-        print(paste("Local Fasta file cannot be found and missing genome_build", bsgenome_name, "Supply a fastaPath for a local fasta file or install the missing BSGenome package and re-run"))
-      }
-    }
+  if (missing(genome_build)) genome_build <- NULL
+  if (is.null(genome_build) && "maf_data" %in% class(maf)) {
+    genome_build <- get_genome_build(maf)
   }
-  # It checks for the presence of a local fastaPath
-  if (!bsgenome_loaded) {
-    # Create a reference to an indexed fasta file.
-    if (!file.exists(fastaPath)) {
-      stop("Failed to find the fasta file and no compatible BSgenome found")
-    }
-    fasta <- Rsamtools::FaFile(file = fastaPath)
+  if (!is.null(fastaPath) && !file.exists(fastaPath)) {
+    message("fastaPath ", fastaPath, " not found; falling back to the GAMBLR ",
+            "config, then to the BSgenome package")
+    fastaPath <- NULL
   }
 
   # Store the complement of ref and alt alleles
@@ -136,91 +97,41 @@ annotate_maf_triplet <- function(maf,
   CompRef <- complement[ref]
   CompAlt <- complement[alt]
   # Provide triple sequence for all the SNVs
-  # Using BSgenome
   if (all_SNVs == TRUE) {
-    if (bsgenome_loaded) {
-      if(genome_build == "grch37") {
-        maf = mutate(maf,original_chrom = Chromosome)
-        maf = mutate(maf, Chromosome = paste0("chr",Chromosome))
-      }
-      sequences <- maf %>%
-        dplyr::mutate(
-          seq = ifelse(
-            (nchar(maf$Reference_Allele) == 1 &
-              nchar(maf$Tumor_Seq_Allele2) == 1
-            ),
-            as.character(
-              Rsamtools::getSeq(
-                genome,
-                maf$Chromosome,
-                start = maf$Start_Position - 1,
-                end = maf$Start_Position + 1,
-                strand = mutation_strand
-              )
-            ),
-            "NA"
-          )
-        )
-    } else {
-      # Using local Fasta file
-      sequences <- maf %>%
-        dplyr::mutate(
-          seq = ifelse(
-            (nchar(maf$Reference_Allele) == 1 &
-              nchar(maf$Tumor_Seq_Allele2) == 1
-            ),
-            as.character(
-              Rsamtools::getSeq(
-                fasta,
-                GenomicRanges::GRanges(
-                  maf$Chromosome,
-                  IRanges(
-                    start = maf$Start_Position - 1,
-                    end = maf$Start_Position + 1
-                  ),
-                  strand = maf$mutation_strand
-                )
-              )
-            ),
-            "NA"
-          )
-        )
-    }
+    is_snv <- nchar(maf$Reference_Allele) == 1 & nchar(maf$Tumor_Seq_Allele2) == 1
+    sequences <- dplyr::mutate(maf, seq = .triplet(maf, is_snv, genome_build, fastaPath))
   } else {
     # Provide triple sequence of + strand and reverse complement of - strand
     # Mutations on + strand with chosen ref and alt alleles
     # Mutations on - strand with complement ref and alt alleles
-    sequences <- maf %>%
-      dplyr::mutate(
-        seq = ifelse(
-          (maf$mutation_strand == "+" &
-            maf$Reference_Allele == ref &
-            maf$Tumor_Seq_Allele2 == alt
-          ) | (
-            maf$mutation_strand == "-" &
-              maf$Reference_Allele == CompRef &
-              maf$Tumor_Seq_Allele2 == CompAlt
-          ),
-          as.character(
-            Rsamtools::getSeq(
-              fasta,
-              GenomicRanges::GRanges(
-                maf$Chromosome,
-                IRanges(
-                  start = maf$Start_Position - 1,
-                  end = maf$Start_Position + 1
-                ),
-                strand = maf$mutation_strand
-              )
-            )
-          ),
-          "NA"
-        )
-      )
-  }
-  if("original_chrom" %in% colnames(sequences)){
-        sequences = mutate(sequences,Chromosome = original_chrom) %>% 
-        dplyr::select(-original_chrom)
+    wanted <- (maf$mutation_strand == "+" &
+                 maf$Reference_Allele == ref &
+                 maf$Tumor_Seq_Allele2 == alt) |
+              (maf$mutation_strand == "-" &
+                 maf$Reference_Allele == CompRef &
+                 maf$Tumor_Seq_Allele2 == CompAlt)
+    sequences <- dplyr::mutate(maf, seq = .triplet(maf, wanted, genome_build, fastaPath))
   }
   return(sequences)
+}
+
+# Triplet around each Start_Position, reverse-complemented where
+# mutation_strand is "-", exactly as Rsamtools::getSeq(strand = ) did. Rows
+# where `use` is FALSE keep the literal "NA" string the function has always
+# returned for them, rather than a real NA.
+.triplet <- function(maf, use, genome_build, fastaPath) {
+  out <- rep("NA", nrow(maf))
+  use <- !is.na(use) & use          # an NA allele or strand means no sequence
+  if (!any(use)) {
+    return(out)
+  }
+  out[use] <- GAMBLR.utils::get_reference_sequence(
+    chromosome   = maf$Chromosome[use],
+    start        = maf$Start_Position[use] - 1,
+    end          = maf$Start_Position[use] + 1,
+    genome_build = genome_build,
+    fastaPath    = fastaPath,
+    strand       = maf$mutation_strand[use]
+  )
+  out
 }

@@ -10,7 +10,7 @@ annotate_maf_triplet(
   ref,
   alt,
   genome_build,
-  fastaPath,
+  fastaPath = NULL,
   pyrimidine_collapse = FALSE
 )
 }
@@ -27,9 +27,12 @@ specifying any specific ref and alt alleles (default is TRUE)}
 \item{genome_build}{The genome build for the variants you are
 working with (default is to infer it from the MAF)}
 
-\item{fastaPath}{Can be a path to a FASTA file on a disk. When on GSC,
-this is first attempted to be inferred from the gambl reference through
-path specified in config. Local files are also accepted as value here.}
+\item{fastaPath}{Optional path to an uncompressed, \code{.fai}-indexed FASTA.
+When NULL (the default) the reference is resolved by
+\code{\link[GAMBLR.utils:get_reference_sequence]{GAMBLR.utils::get_reference_sequence()}}: \code{options(GAMBLR.genome_fasta)},
+then the GAMBLR config (\code{project_base} + \code{resources$genome_fasta}), then
+the BSgenome package for the build. A path that does not exist produces
+a message and the same resolution, rather than an error.}
 
 \item{pyrimidine_collapse}{Estimate mutation_strand and}
 }
