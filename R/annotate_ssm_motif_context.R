@@ -1,8 +1,9 @@
 #' @title Annotate mutations target motif
 #'
-#' @description Checks for the presence of mutations at a given motif. A wrapper around
-#' [GAMBLR.utils::annotate_ssm_context()] that finds the reference FASTA from the GAMBLR config
-#' (repo_base) before falling back to the BSgenome package.
+#' @description Checks for the presence of mutations at a given motif. A thin wrapper around
+#' [GAMBLR.utils::annotate_ssm_context()], which resolves the reference FASTA itself from the
+#' GAMBLR config (`project_base` + `resources$genome_fasta`) before falling back to the BSgenome
+#' package for the build.
 #'
 #' @details In positions that reference allele has been mutated, it will capture (motif length - 1) before and (motif length + 1) alleles after the mutated position.
 #' Then, it looks for the presence of motif in the captured sequence and check if the mutation has occurred in the indexed position, it will return 
@@ -13,7 +14,9 @@
 #' @param motif The motif sequence (default is WRCY)
 #' @param index Position of the mutated allele in the motif
 #' @param genome_build The genome build for the variants you are working with (default is grch37)
-#' @param fastaPath Can be a path to a FASTA file
+#' @param fastaPath Optional path to an uncompressed, `.fai`-indexed FASTA. When it is NULL
+#' (the default) the reference is resolved by [GAMBLR.utils::annotate_ssm_context()]. A path that
+#' does not exist produces a message and the same resolution, rather than an error.
 #'
 #' @param ... Further arguments for [GAMBLR.utils::annotate_ssm_context()] (e.g. `aid_alleles`, `motif_strand`).
 #'
@@ -21,7 +24,7 @@
 #'
 #' @rawNamespace import(IRanges, except = c("start", "end", "merge", "shift", "collapse", "union", "slice", "intersect", "setdiff", "desc", "reduce", "trim"))
 #' @rawNamespace import(GenomicRanges, except = c("start", "end", "merge", "shift", "union", "intersect", "setdiff", "reduce", "trim"))
-#' @import Rsamtools readr dplyr BSgenome
+#' @import dplyr
 #' @export
 #'
 #' @examples
@@ -39,33 +42,25 @@ annotate_ssm_motif_context <- function(maf,
                                        motif = "WRCY",
                                        index = 3,
                                        genome_build,
-                                       fastaPath,
+                                       fastaPath = NULL,
                                        ...
 ){
     if(missing(genome_build)) genome_build = NULL
     if(is.null(genome_build) && "maf_data" %in% class(maf)){
         genome_build = get_genome_build(maf)
     }
-    if(missing(fastaPath)){
-        if(is.null(genome_build)){
-            stop("no genome_build information provided or present in maf")
-        }
-        # local reference from the GAMBLR config, if present; otherwise BSgenome
-        base <- check_config_and_value("repo_base")
-        candidates <- c(paste0(base, "ref/lcr-modules-references-STABLE/genomes/", genome_build,
-                               "/genome_fasta/genome.fa"),
-                        paste0(base, genome_build, ".fa"))
-        fastaPath <- candidates[file.exists(candidates)][1]
-    }else if(!file.exists(fastaPath)){
-        message("fastaPath ", fastaPath, " not found; using the BSgenome package instead")
-        fastaPath <- NA
+    if(!is.null(fastaPath) && !file.exists(fastaPath)){
+        message("fastaPath ", fastaPath, " not found; falling back to the GAMBLR config, ",
+                "then to the BSgenome package")
+        fastaPath = NULL
     }
-    if(is.na(fastaPath)){
-        GAMBLR.utils::annotate_ssm_context(maf, motif = motif, index = index,
-                                           genome_build = genome_build, ...)
-    }else{
-        GAMBLR.utils::annotate_ssm_context(maf, motif = motif, index = index,
-                                           genome_build = genome_build,
-                                           fastaPath = fastaPath, ...)
-    }
+    # GAMBLR.utils::annotate_ssm_context() resolves the reference itself, in order: an
+    # explicit fastaPath, then options(GAMBLR.genome_fasta), then the GAMBLR config
+    # (project_base + resources$genome_fasta), then the BSgenome package for the build.
+    GAMBLR.utils::annotate_ssm_context(maf,
+                                       motif = motif,
+                                       index = index,
+                                       genome_build = genome_build,
+                                       fastaPath = fastaPath,
+                                       ...)
 }

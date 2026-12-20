@@ -108,7 +108,23 @@
 #' @param projection Desired genome coordinate system for returned CN segments. Default is "grch37".
 #' @param fill_missing_with Deprecated.
 #' This argument is no longer available as we are updating how GAMBL reports CN and log.ratio values.
-#' For simplicity, dummy segments (if detected) are now dropped.
+#' For simplicity, dummy segments (if detected) are now dropped unless
+#' `keep_dummy_segments = TRUE`.
+#' @param keep_dummy_segments Return the pipeline's placeholder (dummy)
+#' segments as well, keeping the `dummy_segment` column. Default FALSE, which
+#' is what nearly every caller wants: dummies are not observations, they are
+#' neutral (`log.ratio` 0, `CN` 2) arm-bounded filler written by
+#' lcr-scripts/fill_segments so that a sample's segments tile the genome, and
+#' they outnumber the real segments in some merges. Set TRUE only for tools
+#' that require gap-free per-sample coverage. GISTIC2 is the motivating case:
+#' it drops any marker that is NA in any sample
+#' (`clean_gistic_input.m`), so without the dummies 44 percent of the marker
+#' grid built from 518 FL genomes was discarded before the analysis began,
+#' against 0.1 percent with them. Selection and QC never see dummies, whatever
+#' this is set to: the pipeline-preference rules and the baseline cache strip
+#' them first, since neutral filler would otherwise drag a sample's baseline
+#' toward 2 and flatter its QC. Not every merge carries the column (the purecn
+#' ones do not), so check the returned data rather than assuming coverage.
 #' @param adjust_for_ploidy Deprecated.
 #' This argument is no longer available as we are updating how GAMBL reports CN and log.ratio values.
 #'
@@ -237,7 +253,8 @@ get_cn_segments <- function(these_samples_metadata,
                             overlap_action = "warn",
                             region = NULL,
                             baseline_method = "mode",
-                            with_metadata = FALSE) {
+                            with_metadata = FALSE,
+                            keep_dummy_segments = FALSE) {
   # flavour is deprecated: anything but "combined" is a pipeline
   if(flavour != "combined"){
     if(!is.null(pipeline)) stop("give pipeline or flavour, not both (flavour is deprecated)")
@@ -518,14 +535,28 @@ get_cn_segments <- function(these_samples_metadata,
                              CN_inferred = ifelse(CN_inferred > max_CN, max_CN, CN_inferred))
   }
   # dummy (placeholder) segments are dropped, along with the column, so
-  # callers never see them
+  # callers never see them -- unless they have asked for them, which only
+  # tools needing gap-free per-sample coverage should do (see the argument's
+  # documentation)
   if("dummy_segment" %in% colnames(all_segs)){
-    if(verbose){
-      message(sprintf("dropping %d dummy segment row(s)",
-                      sum(all_segs$dummy_segment %in% 1)))
+    if(keep_dummy_segments){
+      if(verbose){
+        message(sprintf("keeping %d dummy segment row(s) of %d",
+                        sum(all_segs$dummy_segment %in% 1), nrow(all_segs)))
+      }
+    } else {
+      if(verbose){
+        message(sprintf("dropping %d dummy segment row(s)",
+                        sum(all_segs$dummy_segment %in% 1)))
+      }
+      all_segs = dplyr::filter(all_segs, !dummy_segment %in% 1) %>%
+        dplyr::select(-dummy_segment)
     }
-    all_segs = dplyr::filter(all_segs, !dummy_segment %in% 1) %>%
-      dplyr::select(-dummy_segment)
+  } else if(keep_dummy_segments){
+    warning("keep_dummy_segments = TRUE but these segments have no ",
+            "dummy_segment column, so no placeholder segments were added. ",
+            "Per-sample coverage will have gaps; not every merge is filled ",
+            "(the purecn ones are not).")
   }
   # relative copy number converted to absolute, against a reference
   # segmentation of the same sample

@@ -19,7 +19,7 @@
 #' 
 #' @return A list containing a counts matrix and the associated metadata for DESeq2
 #'
-#' @import dplyr readr tidyr org.Hs.eg.db
+#' @import dplyr readr tidyr
 #' @export
 #'
 #' @examples
@@ -193,10 +193,14 @@ get_raw_expression_counts = function(these_samples_metadata,
   
   if(map_to_symbol){
     ensembl_id_clean = gsub("\\..+","",rownames(expression_wide))
-    gene_symbol = mapIds(org.Hs.eg.db,
-                         keys=ensembl_id_clean,
-                         keytype="ENSEMBL",
-                         column="SYMBOL")
+    # GAMBLR.data ships this Ensembl -> symbol map, so the lookup needs no annotation
+    # package at runtime. Deduplicated on ensembl_gene_id (a handful carry more than one
+    # row) and empty symbols become NA, matching what AnnotationDbi::mapIds() returned.
+    g2s = GAMBLR.data::gencode_to_symbol
+    g2s = g2s[!duplicated(g2s$ensembl_gene_id), c("ensembl_gene_id", "hgnc_symbol")]
+    gene_symbol = g2s$hgnc_symbol[match(ensembl_id_clean, g2s$ensembl_gene_id)]
+    gene_symbol[!is.na(gene_symbol) & !nzchar(gene_symbol)] = NA_character_
+    names(gene_symbol) = ensembl_id_clean
     mapped = data.frame(original_id=rownames(expression_wide),
                         clean_id=names(gene_symbol),
                         symbol=unname(gene_symbol))

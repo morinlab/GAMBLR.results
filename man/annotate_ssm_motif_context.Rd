@@ -9,7 +9,7 @@ annotate_ssm_motif_context(
   motif = "WRCY",
   index = 3,
   genome_build,
-  fastaPath,
+  fastaPath = NULL,
   ...
 )
 }
@@ -22,7 +22,9 @@ annotate_ssm_motif_context(
 
 \item{genome_build}{The genome build for the variants you are working with (default is grch37)}
 
-\item{fastaPath}{Can be a path to a FASTA file}
+\item{fastaPath}{Optional path to an uncompressed, \code{.fai}-indexed FASTA. When it is NULL
+(the default) the reference is resolved by \code{\link[GAMBLR.utils:annotate_ssm_context]{GAMBLR.utils::annotate_ssm_context()}}. A path that
+does not exist produces a message and the same resolution, rather than an error.}
 
 \item{...}{Further arguments for \code{\link[GAMBLR.utils:annotate_ssm_context]{GAMBLR.utils::annotate_ssm_context()}} (e.g. \code{aid_alleles}, \code{motif_strand}).}
 }
@@ -30,9 +32,10 @@ annotate_ssm_motif_context(
 A data frame with a \code{seq} column and one column per motif ("SITE", "MOTIF", "FALSE" or NA for indels and multi-base substitutions).
 }
 \description{
-Checks for the presence of mutations at a given motif. A wrapper around
-\code{\link[GAMBLR.utils:annotate_ssm_context]{GAMBLR.utils::annotate_ssm_context()}} that finds the reference FASTA from the GAMBLR config
-(repo_base) before falling back to the BSgenome package.
+Checks for the presence of mutations at a given motif. A thin wrapper around
+\code{\link[GAMBLR.utils:annotate_ssm_context]{GAMBLR.utils::annotate_ssm_context()}}, which resolves the reference FASTA itself from the
+GAMBLR config (\code{project_base} + \code{resources$genome_fasta}) before falling back to the BSgenome
+package for the build.
 }
 \details{
 In positions that reference allele has been mutated, it will capture (motif length - 1) before and (motif length + 1) alleles after the mutated position.

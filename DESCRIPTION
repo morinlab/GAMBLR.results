@@ -25,7 +25,6 @@ License: MIT + file LICENSE
 Depends:
     R (>= 4.1)
 Imports:
-    BSgenome,
     circlize,
     ComplexHeatmap,
     config,
@@ -39,36 +38,33 @@ Imports:
     GAMBLR.viz,
     GenomicRanges,
     ggplot2,
-    ggsci,
     glue,
     grid,
     IRanges,
     lubridate,
     magrittr,
-    org.Hs.eg.db,
     purrr,
     readr,
-    Rsamtools,
     RSQLite,
     stringi,
     stringr,
     tibble,
     tidyr,
-    vroom
+    vroom,
+    yaml
 Suggests:
-    BSgenome.Hsapiens.UCSC.hg19,
-    BSgenome.Hsapiens.UCSC.hg38,
     RMariaDB,
+    rtracklayer,
     ssh,
     testthat (>= 3.0.0)
 Remotes:
     morinlab/GAMBLR.data,
     morinlab/GAMBLR.helpers,
     morinlab/GAMBLR.utils,
-    morinlab/GAMBLR.viz,
-    morinlab/ggsci
+    morinlab/GAMBLR.viz
 Encoding: UTF-8
 LazyData: true
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.0
 Config/testthat/edition: 3
+RoxygenNote: 7.3.3
