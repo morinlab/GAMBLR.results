@@ -50,7 +50,8 @@ Imports:
     stringr,
     tibble,
     tidyr,
-    vroom
+    vroom,
+    yaml
 Suggests:
     RMariaDB,
     rtracklayer,

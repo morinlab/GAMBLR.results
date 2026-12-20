@@ -53,3 +53,59 @@ test_that("required_config_keys.txt matches the keys read in R/", {
     )
   )
 })
+
+# The layered config: the shipped config.yml is the base, a local one the overlay.
+# The test above proves the shipped config defines every key the package reads, so
+# layering it underneath is what makes a missing key impossible rather than merely
+# unlikely -- these cover the merge itself.
+
+test_that("a local config wins per key, and shipped keys survive its gaps", {
+  base <- list(default = list(
+    project_base = "SHIPPED_BASE",
+    qc_met = "SHIPPED_QC",
+    results_merged = list(collated = "SHIPPED_COLLATED", collated_db = "SHIPPED_DB")
+  ))
+  overlay <- list(default = list(
+    project_base = "LOCAL_BASE",
+    qc_met = NULL,                                   # "qc_met:" with no value
+    results_merged = list(collated = "LOCAL_COLLATED")
+  ))
+  merged <- GAMBLR.results:::.deep_merge(base, overlay)
+
+  expect_equal(merged$default$project_base, "LOCAL_BASE")
+  expect_equal(merged$default$results_merged$collated, "LOCAL_COLLATED")
+  # a key the local config omits, and one it leaves empty, both keep the shipped value
+  expect_equal(merged$default$results_merged$collated_db, "SHIPPED_DB")
+  expect_equal(merged$default$qc_met, "SHIPPED_QC")
+})
+
+test_that("non-default sections survive the merge", {
+  base <- list(default = list(project_base = "SHIPPED"), remote = list(project_base = "SHIPPED_REMOTE"))
+  overlay <- list(default = list(project_base = "LOCAL"))
+  merged <- GAMBLR.results:::.deep_merge(base, overlay)
+  expect_equal(merged$remote$project_base, "SHIPPED_REMOTE")
+})
+
+test_that("filled-in keys are reported, so a drifted config is visible", {
+  base <- list(a = "x", b = list(c = "y", d = "z"))
+  overlay <- list(b = list(c = "Y"))
+  expect_equal(GAMBLR.results:::.filled_paths(base, overlay), c("a", "b$d"))
+  # nothing local at all means every key is a fill-in
+  expect_equal(GAMBLR.results:::.filled_paths(base, NULL), c("a", "b"))
+  # a config that defines everything reports nothing
+  expect_equal(GAMBLR.results:::.filled_paths(base, base), character(0))
+})
+
+test_that("every required key resolves when a near-empty local config is layered on", {
+  template <- extdata_file("config.yml")
+  skip_if_not(nzchar(template) && file.exists(template))
+
+  # the failure this fixes: a local config.yml that defines almost nothing
+  stale <- list(default = list(project_base = "/my/local/base/"))
+  merged <- GAMBLR.results:::.deep_merge(yaml::read_yaml(template), stale)
+
+  keys <- required_keys()
+  missing_keys <- keys[!vapply(keys, has_config_key, logical(1), config_list = merged$default)]
+  expect_equal(missing_keys, character(0))
+  expect_equal(merged$default$project_base, "/my/local/base/")
+})
